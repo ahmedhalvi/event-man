@@ -73,6 +73,10 @@
   async function init() {
     loadSession();
     bindForms();
+
+    const dateInput = document.getElementById("availability-date");
+    if (dateInput) dateInput.min = new Date().toISOString().slice(0, 10);
+
     applyBrand();
     renderAll();
 
@@ -253,6 +257,15 @@
       });
       state.availabilityMap = map;
     }
+    renderHeroKpis();
+    renderYard();
+  };
+
+  window.__clearAvailability = () => {
+    const input = document.getElementById("availability-date");
+    if (input) input.value = "";
+    state.availabilityDate = "";
+    state.availabilityMap = {};
     renderHeroKpis();
     renderYard();
   };
@@ -688,8 +701,16 @@
     document.getElementById("portal-login")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const res = await api().login(String(fd.get("email") || ""), String(fd.get("password") || ""));
-      if (!res?.ok) return alert(res?.error || "Login failed.");
+      const email = String(fd.get("email") || "").trim();
+      const password = String(fd.get("password") || "");
+      const res = await api().login(email, password);
+      if (!res || !res.ok) {
+        return alert(
+          res?.offline
+            ? "config.js still has placeholder gasUrl. Paste your /exec Web App URL first."
+            : (res?.error || "Login failed. Check Apps Script deployment access = Anyone.")
+        );
+      }
       state.user = res.user;
       if (res.portal) applyPortal(res.portal);
       saveSession();
@@ -707,7 +728,13 @@
         phone: String(fd.get("phone") || ""),
         password: String(fd.get("password") || ""),
       });
-      if (!res?.ok) return alert(res?.error || "Registration failed.");
+      if (!res?.ok) {
+        return alert(
+          res?.offline
+            ? "config.js still has placeholder gasUrl. Paste your /exec Web App URL first."
+            : (res?.error || "Registration failed.")
+        );
+      }
       state.user = res.user;
       saveSession();
       applyBrand();
