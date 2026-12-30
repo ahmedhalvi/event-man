@@ -1,5 +1,5 @@
 /**
- * Halvi Events & Gatherings — Storefront, Assets & Admin Console (app.js)
+ * Halvi Events & Gatherings — Event Production & Asset OS (app.js)
  */
 (function () {
   const cfg = () => window.HALVI_CONFIG || {};
@@ -8,37 +8,35 @@
   const state = {
     packages: [],
     assets: [],
-    orders: [],
+    bookings: [],
     reviews: [],
-    promotions: [],
     users: [],
     settings: {
       brandName: cfg().brandName || "Halvi Events & Gatherings",
+      tagline: cfg().tagline || "Architectural Staging, Live Productions & Asset Yard",
       areasCovered: (cfg().areasCovered || []).join(", "),
-      currency: cfg().currency || "PKR",
-      whatsapp: "+923000000000",
       coreZoneFee: 0,
-      outskirtsZoneFee: 7500,
+      outskirtsZoneFee: 8500,
+      whatsapp: "+923000000000",
     },
-    selectedCategory: "All",
-    selectedAssetCategory: "All",
-    cart: [], // { kind: 'package'|'asset', id, name, variationLabel, unitPrice, qty, slots }
+    prodCategory: "All",
+    yardCategory: "All",
+    availabilityDate: "",
+    availabilityMap: {}, // assetId -> { reservedOnDate, freeOnDate }
+    runSheet: [], // { kind: 'package'|'asset', id, title, tierLabel, unitRate, qty, maxQty }
     user: null,
-    reviewPage: 1,
-    reviewsPerPage: 4,
-    adminTab: "packages",
-    editingPackageId: null,
-    editingAssetId: null,
+    revPage: 1,
+    revPerPage: 4,
+    adminTab: "productions",
+    editPkgId: null,
+    editAssetId: null,
   };
 
-  // -------------------- FORMATTERS & HELPERS --------------------
-
   function money(val) {
-    const n = Number(val || 0);
-    return `Rs. ${n.toLocaleString()}`;
+    return `Rs. ${Number(val || 0).toLocaleString()}`;
   }
 
-  function escapeHtml(str) {
+  function esc(str) {
     return String(str ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
@@ -48,19 +46,19 @@
 
   function saveSession() {
     try {
-      const key = cfg().sessionStorageKey || "halvi_events_session_v1";
-      sessionStorage.setItem(key, JSON.stringify({ user: state.user, cart: state.cart }));
+      const key = cfg().sessionStorageKey || "halvi_events_os_session_v1";
+      sessionStorage.setItem(key, JSON.stringify({ user: state.user, runSheet: state.runSheet }));
     } catch (_) {}
   }
 
   function loadSession() {
     try {
-      const key = cfg().sessionStorageKey || "halvi_events_session_v1";
+      const key = cfg().sessionStorageKey || "halvi_events_os_session_v1";
       const raw = sessionStorage.getItem(key);
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (parsed.user) state.user = parsed.user;
-      if (Array.isArray(parsed.cart)) state.cart = parsed.cart;
+      if (Array.isArray(parsed.runSheet)) state.runSheet = parsed.runSheet;
     } catch (_) {}
   }
 
@@ -72,102 +70,95 @@
     return state.user && state.user.role === "superuser";
   }
 
-  // -------------------- BOOTSTRAP & DATA SYNC --------------------
-
-  async function initApp() {
+  async function init() {
     loadSession();
-    bindStaticEvents();
-    applyBranding();
+    bindForms();
+    applyBrand();
     renderAll();
 
-    const includeAdmin = Boolean(isStaff());
-    const res = await api().getStore(includeAdmin);
+    const res = await api().getPortal(Boolean(isStaff()));
     if (res && res.ok) {
-      applyStorePayload(res);
+      applyPortal(res);
     } else {
-      seedDemoFallback();
+      seedDefaults();
     }
-    applyBranding();
+    applyBrand();
     renderAll();
-    handleDeepLink();
   }
 
-  function applyStorePayload(payload) {
+  function applyPortal(payload) {
     if (Array.isArray(payload.packages)) state.packages = payload.packages;
     if (Array.isArray(payload.assets)) state.assets = payload.assets;
-    if (Array.isArray(payload.orders)) state.orders = payload.orders;
+    if (Array.isArray(payload.bookings)) state.bookings = payload.bookings;
     if (Array.isArray(payload.reviews)) state.reviews = payload.reviews;
-    if (Array.isArray(payload.promotions)) state.promotions = payload.promotions;
     if (Array.isArray(payload.users)) state.users = payload.users;
-    if (payload.settings && typeof payload.settings === "object") {
-      state.settings = { ...state.settings, ...payload.settings };
-    }
+    if (payload.settings) state.settings = { ...state.settings, ...payload.settings };
   }
 
-  function seedDemoFallback() {
+  function seedDefaults() {
     if (!state.packages.length) {
       state.packages = [
         {
-          id: "PKG-INTIMATE",
-          name: "Intimate Gathering Setup",
-          category: "Weddings & Dawat",
-          description: "Warm lighting, dining tables, seating, and coordinator support.",
-          image: "",
-          variations: [
-            { label: "50 Guests", origPrice: 120000, salePrice: 98000, slots: 6 },
-            { label: "100 Guests", origPrice: 185000, salePrice: 155000, slots: 4 },
+          id: "EVT-GALA",
+          title: "Courtyard Gala & Stage",
+          category: "Receptions",
+          tagline: "Architectural truss canopy, warm pin-spots, banquet tables, and host desk.",
+          coverUrl: "",
+          tiers: [
+            { label: "100 Guests", origPrice: 240000, salePrice: 205000, slots: 6 },
+            { label: "250 Guests", origPrice: 420000, salePrice: 365000, slots: 4 },
           ],
-          bulkRule: { minQty: 2, discount: 20000, label: "Book 2+ Events Save Rs. 20,000" },
+          bundleRule: { minQty: 2, discount: 35000, label: "2+ Event Dates Save Rs. 35,000" },
           active: true,
         },
         {
-          id: "PKG-CORP",
-          name: "Corporate Seminar & Desk Layout",
+          id: "EVT-SUMMIT",
+          title: "Executive Summit & Briefing",
           category: "Corporate",
-          description: "Registration desks, conference chairs, podium, and PA setup.",
-          image: "",
-          variations: [
-            { label: "40 Attendees", origPrice: 85000, salePrice: 72000, slots: 8 },
-            { label: "120 Attendees", origPrice: 165000, salePrice: 140000, slots: 5 },
+          tagline: "Registration desks, delegate seating, lectern, and acoustic support.",
+          coverUrl: "",
+          tiers: [
+            { label: "60 Delegates", origPrice: 130000, salePrice: 112000, slots: 8 },
+            { label: "150 Delegates", origPrice: 235000, salePrice: 198000, slots: 5 },
           ],
-          bulkRule: null,
+          bundleRule: null,
           active: true,
         },
       ];
     }
     if (!state.assets.length) {
       state.assets = [
-        { assetId: "AST-TBL-6FT", name: "Banquet Tables (6ft)", category: "Tables", totalQty: 40, damagedQty: 2, availableQty: 38, condition: "Good", unitRate: 1200, notes: "Warehouse A" },
-        { assetId: "AST-CHR-CHI", name: "Chiavari Chairs", category: "Chairs", totalQty: 220, damagedQty: 6, availableQty: 214, condition: "Good", unitRate: 350, notes: "Gold & Ivory" },
-        { assetId: "AST-DSK-REG", name: "Event Desks / Counters", category: "Desks", totalQty: 18, damagedQty: 1, availableQty: 17, condition: "Good", unitRate: 1800, notes: "Front desk" },
-        { assetId: "AST-LGT-WARM", name: "String & Uplight Kit", category: "Lighting", totalQty: 24, damagedQty: 0, availableQty: 24, condition: "Good", unitRate: 2500, notes: "Outdoor ready" },
+        { assetId: "YARD-TBL-6", name: "Banquet Tables (6ft)", category: "Tables", totalQty: 45, damagedQty: 2, availableQty: 43, condition: "Ready", rentalRate: 1400, yardZone: "Bay A", notes: "Linen-ready" },
+        { assetId: "YARD-CHR-CH", name: "Chiavari Seating", category: "Chairs", totalQty: 260, damagedQty: 8, availableQty: 252, condition: "Ready", rentalRate: 400, yardZone: "Bay B", notes: "Champagne & ivory" },
+        { assetId: "YARD-DSK-RG", name: "Registration Desks", category: "Desks", totalQty: 16, damagedQty: 1, availableQty: 15, condition: "Ready", rentalRate: 2200, yardZone: "Bay C", notes: "Modular front counters" },
+        { assetId: "YARD-LGT-WL", name: "Warm Uplight & Wash Kit", category: "Lighting", totalQty: 32, damagedQty: 0, availableQty: 32, condition: "Ready", rentalRate: 2800, yardZone: "Vault 1", notes: "Wireless DMX" },
       ];
     }
   }
 
-  function applyBranding() {
+  function applyBrand() {
     const brand = state.settings.brandName || "Halvi Events & Gatherings";
-    document.title = `${brand} — Event Packages & Asset Rentals`;
+    document.title = `${brand} — Event Production & Asset OS`;
     const brandEl = document.getElementById("brand-name");
     const footerEl = document.getElementById("footer-brand");
     if (brandEl) brandEl.textContent = brand;
     if (footerEl) footerEl.textContent = brand;
 
-    const wa = String(state.settings.whatsapp || "+923000000000").replace(/[^\d]/g, "");
+    const waDigits = String(state.settings.whatsapp || "+923000000000").replace(/[^\d]/g, "");
     const fab = document.getElementById("whatsapp-fab");
-    if (fab && wa) fab.href = `https://wa.me/${wa}`;
+    if (fab && waDigits) fab.href = `https://wa.me/${waDigits}`;
 
-    const areas = (state.settings.areasCovered || "")
+    const zones = (state.settings.areasCovered || "")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const list = areas.length ? areas : cfg().areasCovered || ["Clifton", "DHA", "PECHS", "Saddar"];
-    const areasWrap = document.getElementById("areas-list");
-    if (areasWrap) {
-      areasWrap.innerHTML = list
+    const list = zones.length ? zones : cfg().areasCovered || ["Clifton", "DHA", "PECHS", "Saddar"];
+    const zonesEl = document.getElementById("zones-list");
+    if (zonesEl) {
+      zonesEl.innerHTML = list
         .map(
-          (a) =>
-            `<span class="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-900 border border-emerald-200 text-xs font-medium">${escapeHtml(a)}</span>`
+          (z) =>
+            `<span class="px-3.5 py-1.5 rounded-full bg-[#F7F4EE] border border-stone-300 text-xs font-semibold text-[#121417]">${esc(z)}</span>`
         )
         .join("");
     }
@@ -176,38 +167,39 @@
     if (adminBtn) adminBtn.classList.toggle("hidden", !isStaff());
 
     const authBtn = document.getElementById("auth-btn");
-    if (authBtn) authBtn.textContent = state.user ? state.user.name || "Account" : "Account";
+    if (authBtn) authBtn.textContent = state.user ? state.user.name || "Client Portal" : "Client Login";
   }
 
-  function bindStaticEvents() {
-    document.getElementById("reviews-prev")?.addEventListener("click", () => {
-      if (state.reviewPage > 1) {
-        state.reviewPage -= 1;
+  function bindForms() {
+    document.getElementById("rev-prev")?.addEventListener("click", () => {
+      if (state.revPage > 1) {
+        state.revPage -= 1;
         renderReviews();
       }
     });
-    document.getElementById("reviews-next")?.addEventListener("click", () => {
-      const totalPages = Math.max(1, Math.ceil(state.reviews.length / state.reviewsPerPage));
-      if (state.reviewPage < totalPages) {
-        state.reviewPage += 1;
+    document.getElementById("rev-next")?.addEventListener("click", () => {
+      const pages = Math.max(1, Math.ceil(state.reviews.length / state.revPerPage));
+      if (state.revPage < pages) {
+        state.revPage += 1;
         renderReviews();
       }
     });
     document.getElementById("review-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const review = {
-        name: String(fd.get("name") || "").trim(),
+      const rev = {
+        clientName: String(fd.get("clientName") || "").trim(),
+        eventType: String(fd.get("eventType") || "Private Event").trim(),
         rating: Number(fd.get("rating") || 5),
-        comment: String(fd.get("comment") || "").trim(),
+        quote: String(fd.get("quote") || "").trim(),
       };
-      const res = await api().addReview(review);
+      const res = await api().addReview(rev);
       if (res && res.ok) {
-        state.reviews.unshift({ id: res.id, ...review, date: new Date().toISOString(), approved: true });
+        state.reviews.unshift({ id: res.id, ...rev, date: new Date().toISOString(), approved: true });
         e.target.reset();
-        state.reviewPage = 1;
+        state.revPage = 1;
         renderReviews();
-        alert("Thank you! Your review has been posted.");
+        alert("Review recorded.");
       } else {
         alert(res?.error || "Could not submit review.");
       }
@@ -215,106 +207,134 @@
   }
 
   function renderAll() {
-    renderCategoryTabs();
-    renderPackages();
-    renderAssetFilters();
-    renderAssetsShowcase();
+    renderHeroKpis();
+    renderProductionFilters();
+    renderProductions();
+    renderYardFilters();
+    renderYard();
     renderReviews();
-    renderCartBadge();
+    renderRunSheetBadge();
   }
 
-  // -------------------- PACKAGES & VARIATIONS --------------------
+  function renderHeroKpis() {
+    const activePkgs = state.packages.filter((p) => p.active !== false).length;
+    const dmg = state.assets.reduce((s, a) => s + Number(a.damagedQty || 0), 0);
+    const avail = state.assets.reduce((s, a) => {
+      const mapEntry = state.availabilityMap[a.assetId];
+      if (mapEntry) return s + Number(mapEntry.freeOnDate || 0);
+      return s + Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
+    }, 0);
 
-  function renderCategoryTabs() {
-    const wrap = document.getElementById("category-tabs");
+    const pEl = document.getElementById("kpi-packages");
+    const aEl = document.getElementById("kpi-assets-avail");
+    const dEl = document.getElementById("kpi-assets-dmg");
+    const badge = document.getElementById("hero-date-badge");
+    if (pEl) pEl.textContent = String(activePkgs);
+    if (aEl) aEl.textContent = String(avail);
+    if (dEl) dEl.textContent = String(dmg);
+    if (badge) badge.textContent = state.availabilityDate ? `Date: ${state.availabilityDate}` : "All Dates";
+  }
+
+  window.__checkAvailability = async function () {
+    const input = document.getElementById("availability-date");
+    const dateVal = input ? input.value : "";
+    state.availabilityDate = dateVal;
+    if (!dateVal) {
+      state.availabilityMap = {};
+      renderHeroKpis();
+      renderYard();
+      return;
+    }
+    const res = await api().getAvailability(dateVal);
+    if (res && res.ok && Array.isArray(res.assets)) {
+      const map = {};
+      res.assets.forEach((a) => {
+        map[a.assetId] = { reservedOnDate: Number(a.reservedOnDate || 0), freeOnDate: Number(a.freeOnDate || 0) };
+      });
+      state.availabilityMap = map;
+    }
+    renderHeroKpis();
+    renderYard();
+  };
+
+  // -------------------- PRODUCTIONS --------------------
+
+  function renderProductionFilters() {
+    const wrap = document.getElementById("production-filters");
     if (!wrap) return;
-    const cats = ["All", ...new Set(state.packages.filter((p) => p.active !== false).map((p) => p.category || "Events"))];
+    const cats = ["All", ...new Set(state.packages.filter((p) => p.active !== false).map((p) => p.category || "Signature"))];
     wrap.innerHTML = cats
-      .map((c) => {
-        const active = c === state.selectedCategory;
-        return `<button type="button" onclick="window.__selectPkgCat('${escapeHtml(c)}')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
-          active ? "bg-emerald-700 text-white" : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-100"
-        }">${escapeHtml(c)}</button>`;
-      })
+      .map(
+        (c) => `<button type="button" onclick="window.__setProdCat('${esc(c)}')" class="px-4 py-1.5 rounded-full text-xs font-semibold ${
+          state.prodCategory === c ? "bg-[#121417] text-[#F7F4EE]" : "bg-white border border-stone-300 text-stone-700 hover:bg-stone-100"
+        }">${esc(c)}</button>`
+      )
       .join("");
   }
 
-  window.__selectPkgCat = function (cat) {
-    state.selectedCategory = cat;
-    renderCategoryTabs();
-    renderPackages();
+  window.__setProdCat = (c) => {
+    state.prodCategory = c;
+    renderProductionFilters();
+    renderProductions();
   };
 
-  function renderPackages() {
-    const grid = document.getElementById("packages-grid");
+  function renderProductions() {
+    const grid = document.getElementById("productions-grid");
     if (!grid) return;
     const items = state.packages.filter(
-      (p) => p.active !== false && (state.selectedCategory === "All" || p.category === state.selectedCategory)
+      (p) => p.active !== false && (state.prodCategory === "All" || p.category === state.prodCategory)
     );
     if (!items.length) {
-      grid.innerHTML = `<div class="col-span-full bg-white border border-slate-200 rounded-2xl p-6 text-sm text-slate-500">No packages in this category yet.</div>`;
+      grid.innerHTML = `<div class="col-span-full bg-white border border-stone-200 rounded-2xl p-6 text-sm text-stone-500">No productions in this category.</div>`;
       return;
     }
 
     grid.innerHTML = items
       .map((pkg) => {
-        const vars = Array.isArray(pkg.variations) && pkg.variations.length
-          ? pkg.variations
-          : [{ label: "Standard", origPrice: 0, salePrice: 0, slots: 99 }];
-        const optionsHtml = vars
-          .map(
-            (v, idx) =>
-              `<option value="${idx}">${escapeHtml(v.label)} — ${money(v.salePrice)}${
-                Number(v.origPrice) > Number(v.salePrice) ? ` (was ${money(v.origPrice)})` : ""
-              }</option>`
-          )
-          .join("");
-        const v0 = vars[0];
-        const bulkBadge = pkg.bulkRule && pkg.bulkRule.label
-          ? `<div class="text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1 mt-2">${escapeHtml(pkg.bulkRule.label)}</div>`
-          : "";
-
+        const tiers = Array.isArray(pkg.tiers) && pkg.tiers.length
+          ? pkg.tiers
+          : [{ label: "Standard Brief", origPrice: 0, salePrice: 0, slots: 10 }];
+        const t0 = tiers[0];
         return `
-          <article class="bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col shadow-sm">
-            <div class="h-44 bg-slate-100 flex items-center justify-center overflow-hidden">
-              ${
-                pkg.image
-                  ? `<img src="${escapeHtml(pkg.image)}" alt="${escapeHtml(pkg.name)}" class="w-full h-full object-cover" />`
-                  : `<div class="text-xs font-medium text-slate-400">${escapeHtml(pkg.category || "Event Package")}</div>`
-              }
-            </div>
-            <div class="p-5 flex-1 flex flex-col">
-              <div class="flex items-start justify-between gap-2">
-                <h3 class="font-bold text-slate-900 text-base">${escapeHtml(pkg.name)}</h3>
-                <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 shrink-0">${escapeHtml(pkg.category || "Events")}</span>
+          <article class="bg-white border border-stone-200 rounded-2xl overflow-hidden flex flex-col justify-between">
+            <div>
+              <div class="h-44 bg-[#121417] text-[#E5C98B] flex items-end p-5 relative overflow-hidden">
+                ${pkg.coverUrl ? `<img src="${esc(pkg.coverUrl)}" alt="${esc(pkg.title)}" class="absolute inset-0 w-full h-full object-cover opacity-55" />` : ""}
+                <div class="relative z-10">
+                  <span class="text-[10px] uppercase tracking-[0.22em] text-[#C8A252] font-bold">${esc(pkg.category || "Signature")}</span>
+                  <h3 class="font-editorial text-3xl font-bold text-white leading-tight mt-0.5">${esc(pkg.title)}</h3>
+                </div>
               </div>
-              <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(pkg.description || "")}</p>
-              ${bulkBadge}
-
-              <div class="mt-4">
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tier / Pricing</label>
-                <select id="pkg-var-${escapeHtml(pkg.id)}" onchange="window.__syncPkgPrice('${escapeHtml(pkg.id)}')" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-                  ${optionsHtml}
-                </select>
-              </div>
-
-              <div id="pkg-price-${escapeHtml(pkg.id)}" class="mt-3 flex items-baseline gap-2">
-                <span class="text-lg font-extrabold text-emerald-800">${money(v0.salePrice)}</span>
+              <div class="p-5 space-y-3">
+                <p class="text-xs text-stone-600 leading-relaxed">${esc(pkg.tagline || "")}</p>
                 ${
-                  Number(v0.origPrice) > Number(v0.salePrice)
-                    ? `<span class="text-xs line-through text-slate-400">${money(v0.origPrice)}</span>`
+                  pkg.bundleRule?.label
+                    ? `<div class="text-[11px] font-semibold text-[#8C6A23] bg-[#F7F4EE] border border-[#C8A252]/40 rounded-lg px-3 py-1.5">${esc(pkg.bundleRule.label)}</div>`
                     : ""
                 }
+                <div>
+                  <label class="block text-[10px] uppercase tracking-[0.16em] text-stone-500 font-bold mb-1">Guest Tier</label>
+                  <select id="tier-${esc(pkg.id)}" onchange="window.__syncTier('${esc(pkg.id)}')" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white">
+                    ${tiers
+                      .map(
+                        (t, i) =>
+                          `<option value="${i}">${esc(t.label)} — ${money(t.salePrice)}${
+                            Number(t.origPrice) > Number(t.salePrice) ? ` (rack ${money(t.origPrice)})` : ""
+                          }</option>`
+                      )
+                      .join("")}
+                  </select>
+                </div>
+                <div id="tier-price-${esc(pkg.id)}" class="flex items-baseline gap-2 pt-1">
+                  <span class="text-lg font-extrabold text-[#121417]">${money(t0.salePrice)}</span>
+                  ${Number(t0.origPrice) > Number(t0.salePrice) ? `<span class="text-xs line-through text-stone-400">${money(t0.origPrice)}</span>` : ""}
+                </div>
               </div>
-
-              <div class="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
-                <button type="button" onclick="window.__addPkgToBooking('${escapeHtml(pkg.id)}')" class="flex-1 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">
-                  Add to Booking
-                </button>
-                <button type="button" onclick="window.shareItem('package','${escapeHtml(pkg.id)}')" class="px-3 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-xs font-medium">
-                  Share
-                </button>
-              </div>
+            </div>
+            <div class="px-5 pb-5">
+              <button type="button" onclick="window.__addPkg('${esc(pkg.id)}')" class="w-full py-2.5 rounded-xl bg-[#121417] hover:bg-stone-800 text-[#F7F4EE] text-xs font-bold uppercase tracking-[0.12em]">
+                Add to Run Sheet
+              </button>
             </div>
           </article>
         `;
@@ -322,114 +342,94 @@
       .join("");
   }
 
-  window.__syncPkgPrice = function (pkgId) {
+  window.__syncTier = (pkgId) => {
     const pkg = state.packages.find((p) => p.id === pkgId);
-    const sel = document.getElementById(`pkg-var-${pkgId}`);
-    const priceEl = document.getElementById(`pkg-price-${pkgId}`);
-    if (!pkg || !sel || !priceEl) return;
-    const v = (pkg.variations || [])[Number(sel.value || 0)] || { origPrice: 0, salePrice: 0 };
-    priceEl.innerHTML = `<span class="text-lg font-extrabold text-emerald-800">${money(v.salePrice)}</span>${
-      Number(v.origPrice) > Number(v.salePrice)
-        ? `<span class="text-xs line-through text-slate-400">${money(v.origPrice)}</span>`
-        : ""
+    const sel = document.getElementById(`tier-${pkgId}`);
+    const el = document.getElementById(`tier-price-${pkgId}`);
+    if (!pkg || !sel || !el) return;
+    const t = (pkg.tiers || [])[Number(sel.value || 0)] || { origPrice: 0, salePrice: 0 };
+    el.innerHTML = `<span class="text-lg font-extrabold text-[#121417]">${money(t.salePrice)}</span>${
+      Number(t.origPrice) > Number(t.salePrice) ? `<span class="text-xs line-through text-stone-400">${money(t.origPrice)}</span>` : ""
     }`;
   };
 
-  window.__addPkgToBooking = function (pkgId) {
+  window.__addPkg = (pkgId) => {
     const pkg = state.packages.find((p) => p.id === pkgId);
     if (!pkg) return;
-    const sel = document.getElementById(`pkg-var-${pkgId}`);
-    const vars = pkg.variations || [];
-    const v = vars[Number(sel ? sel.value : 0)] || { label: "Standard", salePrice: 0, slots: 99 };
-    addToCart({
+    const sel = document.getElementById(`tier-${pkgId}`);
+    const t = (pkg.tiers || [])[Number(sel ? sel.value : 0)] || { label: "Standard", salePrice: 0, slots: 10 };
+    pushRunSheet({
       kind: "package",
       id: pkg.id,
-      name: pkg.name,
-      variationLabel: v.label,
-      unitPrice: Number(v.salePrice || 0),
+      title: pkg.title,
+      tierLabel: t.label,
+      unitRate: Number(t.salePrice || 0),
       qty: 1,
-      maxQty: Number(v.slots || 99),
+      maxQty: Number(t.slots || 20),
     });
   };
 
-  // -------------------- ASSETS SHOWCASE --------------------
+  // -------------------- ASSET YARD --------------------
 
-  function renderAssetFilters() {
-    const wrap = document.getElementById("asset-category-filters");
+  function renderYardFilters() {
+    const wrap = document.getElementById("yard-filters");
     if (!wrap) return;
-    const cats = ["All", ...new Set(state.assets.map((a) => a.category || "Misc"))];
+    const cats = ["All", ...new Set(state.assets.map((a) => a.category || "Tables"))];
     wrap.innerHTML = cats
-      .map((c) => {
-        const active = c === state.selectedAssetCategory;
-        return `<button type="button" onclick="window.__selectAssetCat('${escapeHtml(c)}')" class="px-3 py-1 rounded-full text-xs font-semibold ${
-          active ? "bg-slate-900 text-white" : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-100"
-        }">${escapeHtml(c)}</button>`;
-      })
+      .map(
+        (c) => `<button type="button" onclick="window.__setYardCat('${esc(c)}')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold ${
+          state.yardCategory === c ? "bg-[#C8A252] text-[#121417]" : "bg-white border border-stone-300 text-stone-700 hover:bg-stone-100"
+        }">${esc(c)}</button>`
+      )
       .join("");
   }
 
-  window.__selectAssetCat = function (cat) {
-    state.selectedAssetCategory = cat;
-    renderAssetFilters();
-    renderAssetsShowcase();
+  window.__setYardCat = (c) => {
+    state.yardCategory = c;
+    renderYardFilters();
+    renderYard();
   };
 
-  function renderAssetsShowcase() {
-    const grid = document.getElementById("assets-grid");
+  function renderYard() {
+    const grid = document.getElementById("yard-grid");
     if (!grid) return;
-    const list = state.assets.filter(
-      (a) => state.selectedAssetCategory === "All" || a.category === state.selectedAssetCategory
-    );
+    const list = state.assets.filter((a) => state.yardCategory === "All" || a.category === state.yardCategory);
     if (!list.length) {
-      grid.innerHTML = `<div class="col-span-full bg-white border border-slate-200 rounded-2xl p-5 text-sm text-slate-500">No assets recorded yet.</div>`;
+      grid.innerHTML = `<div class="col-span-full bg-white border border-stone-200 rounded-2xl p-6 text-sm text-stone-500">No yard assets in this category.</div>`;
       return;
     }
 
     grid.innerHTML = list
       .map((a) => {
-        const avail = Math.max(0, Number(a.availableQty ?? Number(a.totalQty || 0) - Number(a.damagedQty || 0)));
-        const badgeColor =
-          avail === 0
-            ? "bg-rose-100 text-rose-800"
-            : a.condition === "Needs Repair"
-            ? "bg-amber-100 text-amber-800"
-            : "bg-emerald-100 text-emerald-800";
-
+        const baseAvail = Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
+        const mapEntry = state.availabilityMap[a.assetId];
+        const free = mapEntry ? mapEntry.freeOnDate : baseAvail;
         return `
-          <div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between">
+          <div class="bg-white border border-stone-200 rounded-2xl p-5 flex flex-col justify-between">
             <div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">${escapeHtml(a.category || "Misc")}</span>
-                <span class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${badgeColor}">${escapeHtml(a.condition || "Good")}</span>
+              <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                <span>${esc(a.category)} • ${esc(a.yardZone || "Yard")}</span>
+                <span class="${free === 0 ? "text-rose-700" : "text-emerald-800"}">${esc(a.condition || "Ready")}</span>
               </div>
-              <h3 class="font-bold text-slate-900 mt-1">${escapeHtml(a.name)}</h3>
-              <div class="mt-3 grid grid-cols-3 gap-1.5 text-center bg-slate-50 rounded-xl p-2 border border-slate-100">
-                <div>
-                  <div class="text-[10px] text-slate-500">Total</div>
-                  <div class="text-xs font-bold text-slate-800">${Number(a.totalQty || 0)}</div>
-                </div>
-                <div>
-                  <div class="text-[10px] text-slate-500">Damaged</div>
-                  <div class="text-xs font-bold text-rose-700">${Number(a.damagedQty || 0)}</div>
-                </div>
-                <div>
-                  <div class="text-[10px] text-slate-500">Available</div>
-                  <div class="text-xs font-bold text-emerald-700">${avail}</div>
-                </div>
+              <h3 class="font-editorial text-2xl font-bold text-[#121417] mt-1">${esc(a.name)}</h3>
+              <div class="mt-3 grid grid-cols-3 gap-1.5 text-center bg-[#F7F4EE] rounded-xl p-2.5 border border-stone-200/70">
+                <div><div class="text-[10px] text-stone-500">Total</div><div class="text-xs font-extrabold">${Number(a.totalQty || 0)}</div></div>
+                <div><div class="text-[10px] text-stone-500">Damaged</div><div class="text-xs font-extrabold text-rose-700">${Number(a.damagedQty || 0)}</div></div>
+                <div><div class="text-[10px] text-stone-500">${mapEntry ? "Free Date" : "Ready"}</div><div class="text-xs font-extrabold text-emerald-800">${free}</div></div>
               </div>
-              ${a.notes ? `<p class="text-[11px] text-slate-500 mt-2">${escapeHtml(a.notes)}</p>` : ""}
+              ${a.notes ? `<p class="text-[11px] text-stone-500 mt-2">${esc(a.notes)}</p>` : ""}
             </div>
             <div class="mt-4 flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-slate-700">${Number(a.unitRate) ? `${money(a.unitRate)} / unit` : "Package item"}</span>
+              <span class="text-xs font-bold text-stone-700">${Number(a.rentalRate) ? `${money(a.rentalRate)} / unit` : "Included"}</span>
               <button
                 type="button"
-                ${avail === 0 ? "disabled" : ""}
-                onclick="window.__addAssetToBooking('${escapeHtml(a.assetId)}')"
-                class="px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                  avail === 0 ? "bg-slate-200 text-slate-400 cursor-not-allowed" : "bg-slate-900 hover:bg-slate-800 text-white"
+                ${free <= 0 ? "disabled" : ""}
+                onclick="window.__addAsset('${esc(a.assetId)}')"
+                class="px-3.5 py-2 rounded-xl text-xs font-bold ${
+                  free <= 0 ? "bg-stone-200 text-stone-400 cursor-not-allowed" : "bg-[#121417] text-[#F7F4EE] hover:bg-stone-800"
                 }"
               >
-                ${avail === 0 ? "Unavailable" : "Add Asset"}
+                ${free <= 0 ? "Booked" : "Reserve"}
               </button>
             </div>
           </div>
@@ -438,248 +438,228 @@
       .join("");
   }
 
-  window.__addAssetToBooking = function (assetId) {
+  window.__addAsset = (assetId) => {
     const a = state.assets.find((x) => x.assetId === assetId);
     if (!a) return;
-    const avail = Math.max(0, Number(a.availableQty ?? Number(a.totalQty || 0) - Number(a.damagedQty || 0)));
-    if (avail <= 0) return;
-    addToCart({
+    const baseAvail = Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
+    const free = state.availabilityMap[assetId] ? state.availabilityMap[assetId].freeOnDate : baseAvail;
+    if (free <= 0) return;
+    pushRunSheet({
       kind: "asset",
       id: a.assetId,
-      name: a.name,
-      variationLabel: a.category || "Asset",
-      unitPrice: Number(a.unitRate || 0),
+      title: a.name,
+      tierLabel: a.category,
+      unitRate: Number(a.rentalRate || 0),
       qty: 1,
-      maxQty: avail,
+      maxQty: free,
     });
   };
 
-  // -------------------- BOOKING DRAWER & CHECKOUT --------------------
+  // -------------------- RUN SHEET DRAWER --------------------
 
-  function addToCart(item) {
-    const existing = state.cart.find(
-      (c) => c.kind === item.kind && c.id === item.id && c.variationLabel === item.variationLabel
-    );
-    if (existing) {
-      existing.qty = Math.min(item.maxQty || 999, existing.qty + item.qty);
-    } else {
-      state.cart.push(item);
-    }
+  function pushRunSheet(item) {
+    const existing = state.runSheet.find((r) => r.kind === item.kind && r.id === item.id && r.tierLabel === item.tierLabel);
+    if (existing) existing.qty = Math.min(item.maxQty || 999, existing.qty + item.qty);
+    else state.runSheet.push(item);
     saveSession();
-    renderCartBadge();
-    openCartDrawer();
+    renderRunSheetBadge();
+    openRunSheetDrawer();
   }
 
-  function renderCartBadge() {
-    const count = state.cart.reduce((sum, i) => sum + Number(i.qty || 1), 0);
-    const el = document.getElementById("cart-count");
-    if (el) el.textContent = String(count);
+  function renderRunSheetBadge() {
+    const total = state.runSheet.reduce((s, r) => s + Number(r.qty || 1), 0);
+    const el = document.getElementById("runsheet-count");
+    if (el) el.textContent = String(total);
   }
 
-  window.openCartDrawer = function () {
-    const drawer = document.getElementById("cart-drawer");
-    if (!drawer) return;
-    drawer.classList.remove("hidden");
-    drawer.classList.add("flex");
-    renderCartDrawer();
+  window.openRunSheetDrawer = () => {
+    const d = document.getElementById("runsheet-drawer");
+    if (!d) return;
+    d.classList.remove("hidden");
+    d.classList.add("flex");
+    renderRunSheet();
   };
 
-  window.closeCartDrawer = function () {
-    const drawer = document.getElementById("cart-drawer");
-    if (!drawer) return;
-    drawer.classList.add("hidden");
-    drawer.classList.remove("flex");
+  window.closeRunSheetDrawer = () => {
+    const d = document.getElementById("runsheet-drawer");
+    if (!d) return;
+    d.classList.add("hidden");
+    d.classList.remove("flex");
   };
 
-  function calcCartTotals(zone = "core") {
-    const subtotal = state.cart.reduce((s, i) => s + Number(i.unitPrice || 0) * Number(i.qty || 1), 0);
-    let bulkDiscount = 0;
-    state.cart.forEach((item) => {
-      if (item.kind === "package") {
-        const pkg = state.packages.find((p) => p.id === item.id);
-        const rule = pkg && pkg.bulkRule;
-        if (rule && Number(item.qty) >= Number(rule.minQty || 2)) {
-          bulkDiscount += Number(rule.discount || 0);
-        }
+  function calcTotals(zone = "core") {
+    const subtotal = state.runSheet.reduce((s, r) => s + Number(r.unitRate || 0) * Number(r.qty || 1), 0);
+    let bundleDiscount = 0;
+    state.runSheet.forEach((r) => {
+      if (r.kind === "package") {
+        const pkg = state.packages.find((p) => p.id === r.id);
+        const rule = pkg?.bundleRule;
+        if (rule && Number(r.qty) >= Number(rule.minQty || 2)) bundleDiscount += Number(rule.discount || 0);
       }
     });
-    const delivery =
-      zone === "outskirts"
-        ? Number(state.settings.outskirtsZoneFee || 7500)
-        : Number(state.settings.coreZoneFee || 0);
-    const total = Math.max(0, subtotal - bulkDiscount + delivery);
-    return { subtotal, bulkDiscount, delivery, total };
+    const zoneFee = zone === "outskirts" ? Number(state.settings.outskirtsZoneFee || 8500) : Number(state.settings.coreZoneFee || 0);
+    const total = Math.max(0, subtotal - bundleDiscount + zoneFee);
+    return { subtotal, bundleDiscount, zoneFee, total };
   }
 
-  function renderCartDrawer() {
-    const body = document.getElementById("cart-body");
-    const footer = document.getElementById("cart-footer");
+  function renderRunSheet() {
+    const body = document.getElementById("runsheet-body");
+    const footer = document.getElementById("runsheet-footer");
     if (!body || !footer) return;
-
-    if (!state.cart.length) {
-      body.innerHTML = `<p class="text-sm text-slate-500">Your booking list is empty. Add a package or rental asset.</p>`;
+    if (!state.runSheet.length) {
+      body.innerHTML = `<p class="text-sm text-stone-500">Your run sheet is empty. Add an event production or yard asset.</p>`;
       footer.innerHTML = "";
       return;
     }
-
-    body.innerHTML = state.cart
+    body.innerHTML = state.runSheet
       .map(
-        (item, idx) => `
-          <div class="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2">
+        (r, i) => `
+          <div class="bg-white border border-stone-200 rounded-xl p-3.5 flex items-center justify-between gap-2">
             <div>
-              <div class="font-semibold text-sm text-slate-900">${escapeHtml(item.name)}</div>
-              <div class="text-xs text-slate-500">${escapeHtml(item.variationLabel)} • ${money(item.unitPrice)}</div>
+              <div class="font-bold text-sm text-[#121417]">${esc(r.title)}</div>
+              <div class="text-xs text-stone-500">${esc(r.tierLabel)} • ${money(r.unitRate)}</div>
             </div>
             <div class="flex items-center gap-1.5">
-              <button type="button" onclick="window.__cartQty(${idx},-1)" class="w-7 h-7 rounded border border-slate-300 text-xs">-</button>
-              <span class="text-xs font-bold w-6 text-center">${item.qty}</span>
-              <button type="button" onclick="window.__cartQty(${idx},1)" class="w-7 h-7 rounded border border-slate-300 text-xs">+</button>
+              <button type="button" onclick="window.__rsQty(${i},-1)" class="w-7 h-7 rounded border border-stone-300 text-xs">-</button>
+              <span class="text-xs font-bold w-6 text-center">${r.qty}</span>
+              <button type="button" onclick="window.__rsQty(${i},1)" class="w-7 h-7 rounded border border-stone-300 text-xs">+</button>
             </div>
           </div>
         `
       )
       .join("");
 
-    const t = calcCartTotals("core");
+    const t = calcTotals("core");
     footer.innerHTML = `
-      <div class="flex justify-between text-xs text-slate-600"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
-      <div class="flex justify-between text-xs text-emerald-700"><span>Bundle Discount</span><span>-${money(t.bulkDiscount)}</span></div>
-      <div class="flex justify-between text-xs text-slate-600"><span>Zone Fee (Core)</span><span>${money(t.delivery)}</span></div>
-      <div class="flex justify-between font-bold text-sm text-slate-900 pt-1 border-t border-slate-200"><span>Estimated Total</span><span>${money(t.total)}</span></div>
-      <form id="booking-checkout-form" class="pt-2 space-y-2">
-        <input name="name" required value="${escapeHtml(state.user?.name || "")}" placeholder="Client / Organizer name" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-        <input name="phone" required value="${escapeHtml(state.user?.phone || "")}" placeholder="Phone / WhatsApp" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-        <input name="eventDate" type="date" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-        <select name="zone" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs">
+      <div class="flex justify-between text-xs text-stone-600"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
+      <div class="flex justify-between text-xs text-[#8C6A23]"><span>Bundle Savings</span><span>-${money(t.bundleDiscount)}</span></div>
+      <div class="flex justify-between font-bold text-sm text-[#121417] pt-1 border-t border-stone-200"><span>Estimate (Core Zone)</span><span>${money(t.total)}</span></div>
+      <form id="booking-form" class="pt-2 space-y-2">
+        <input name="name" required value="${esc(state.user?.name || "")}" placeholder="Client / Host name" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
+        <input name="phone" required value="${esc(state.user?.phone || "")}" placeholder="Phone / WhatsApp" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
+        <input name="eventDate" type="date" required value="${esc(state.availabilityDate || "")}" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
+        <select name="zone" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs bg-white">
           <option value="core">Core Zone (Clifton / DHA / PECHS / Saddar)</option>
-          <option value="outskirts">Outskirts / Travel Surcharge</option>
+          <option value="outskirts">Outskirts / Dispatch Surcharge</option>
         </select>
-        <input name="venue" required placeholder="Venue / Street address" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs">
-          Confirm Booking Request
+        <input name="venue" required placeholder="Venue / Address" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold uppercase tracking-[0.12em]">
+          Submit Booking Brief
         </button>
       </form>
     `;
-
-    document.getElementById("booking-checkout-form")?.addEventListener("submit", async (e) => {
+    document.getElementById("booking-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const zone = String(fd.get("zone") || "core");
-      const totals = calcCartTotals(zone);
-      const order = {
-        date: new Date().toISOString(),
-        status: "Pending",
-        customer: {
+      const eventDate = String(fd.get("eventDate") || "");
+      const totals = calcTotals(zone);
+      const booking = {
+        createdAt: new Date().toISOString(),
+        eventDate,
+        status: "Pending Review",
+        client: {
           name: String(fd.get("name") || "").trim(),
           phone: String(fd.get("phone") || "").trim(),
-          eventDate: String(fd.get("eventDate") || ""),
           zone,
           venue: String(fd.get("venue") || "").trim(),
           userId: state.user?.id || "guest",
         },
-        items: state.cart,
-        freeGifts: [],
+        items: state.runSheet,
         ...totals,
       };
-      const res = await api().placeOrder(order);
+      const res = await api().createBooking(booking);
       if (res && res.ok) {
-        state.orders.unshift({ id: res.id, ...order });
-        state.cart = [];
+        state.bookings.unshift({ id: res.id, ...booking });
+        state.runSheet = [];
         saveSession();
-        renderCartBadge();
-        renderCartDrawer();
-        alert(`Booking submitted! Reference: ${res.id}`);
+        renderRunSheetBadge();
+        renderRunSheet();
+        alert(`Booking brief filed: ${res.id}`);
       } else {
-        alert(res?.error || "Booking failed.");
+        alert(res?.error || "Could not file booking.");
       }
     });
   }
 
-  window.__cartQty = function (idx, delta) {
-    const item = state.cart[idx];
+  window.__rsQty = (i, delta) => {
+    const item = state.runSheet[i];
     if (!item) return;
     const next = item.qty + delta;
-    if (next <= 0) state.cart.splice(idx, 1);
+    if (next <= 0) state.runSheet.splice(i, 1);
     else item.qty = Math.min(item.maxQty || 999, next);
     saveSession();
-    renderCartBadge();
-    renderCartDrawer();
+    renderRunSheetBadge();
+    renderRunSheet();
   };
 
   // -------------------- REVIEWS --------------------
 
   function renderReviews() {
     const grid = document.getElementById("reviews-grid");
-    const label = document.getElementById("reviews-page-label");
+    const label = document.getElementById("rev-page");
     if (!grid) return;
-    const totalPages = Math.max(1, Math.ceil(state.reviews.length / state.reviewsPerPage));
-    state.reviewPage = Math.min(state.reviewPage, totalPages);
-    if (label) label.textContent = `${state.reviewPage} / ${totalPages}`;
-
-    const start = (state.reviewPage - 1) * state.reviewsPerPage;
-    const slice = state.reviews.slice(start, start + state.reviewsPerPage);
+    const totalPages = Math.max(1, Math.ceil(state.reviews.length / state.revPerPage));
+    state.revPage = Math.min(state.revPage, totalPages);
+    if (label) label.textContent = `${state.revPage} / ${totalPages}`;
+    const slice = state.reviews.slice((state.revPage - 1) * state.revPerPage, state.revPage * state.revPerPage);
     if (!slice.length) {
-      grid.innerHTML = `<p class="text-sm text-slate-500 col-span-full">No reviews yet.</p>`;
+      grid.innerHTML = `<p class="text-sm text-stone-500 col-span-full">No client notes published yet.</p>`;
       return;
     }
     grid.innerHTML = slice
       .map(
         (r) => `
-          <div class="border border-slate-200 rounded-xl p-4 bg-slate-50">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-sm text-slate-900">${escapeHtml(r.name)}</span>
-              <span class="text-xs font-semibold text-amber-600">${"★".repeat(Number(r.rating || 5))}</span>
+          <div class="bg-[#F7F4EE] border border-stone-200 rounded-xl p-4">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-[#121417]">${esc(r.clientName)}</span>
+              <span class="text-[#8C6A23] font-semibold">${esc(r.eventType || "Event")} • ${"★".repeat(Number(r.rating || 5))}</span>
             </div>
-            <p class="text-xs text-slate-600 mt-2">${escapeHtml(r.comment)}</p>
+            <p class="text-xs text-stone-600 mt-2 leading-relaxed">"${esc(r.quote)}"</p>
           </div>
         `
       )
       .join("");
   }
 
-  // -------------------- AUTH MODAL --------------------
+  // -------------------- AUTH & CLIENT PORTAL --------------------
 
-  window.openAuthModal = function () {
-    const modal = document.getElementById("auth-modal");
-    if (!modal) return;
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-    renderAuthModal();
+  window.openAuthModal = () => {
+    const m = document.getElementById("auth-modal");
+    if (!m) return;
+    m.classList.remove("hidden");
+    m.classList.add("flex");
+    renderAuth();
+  };
+  window.closeAuthModal = () => {
+    const m = document.getElementById("auth-modal");
+    if (!m) return;
+    m.classList.add("hidden");
+    m.classList.remove("flex");
   };
 
-  window.closeAuthModal = function () {
-    const modal = document.getElementById("auth-modal");
-    if (!modal) return;
-    modal.classList.add("hidden");
-    modal.classList.remove("flex");
-  };
-
-  function renderAuthModal() {
-    const body = document.getElementById("auth-modal-body");
+  function renderAuth() {
+    const body = document.getElementById("auth-body");
     if (!body) return;
     if (state.user) {
-      const myOrders = state.orders.filter((o) => o.customer && o.customer.userId === state.user.id);
+      const mine = state.bookings.filter((b) => b.client?.userId === state.user.id);
       body.innerHTML = `
         <div class="space-y-4">
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <div class="font-bold text-slate-900">${escapeHtml(state.user.name || state.user.email)}</div>
-            <div class="text-xs text-slate-500">Role: ${escapeHtml(state.user.role || "customer")}</div>
+          <div class="bg-white border border-stone-200 rounded-xl p-4">
+            <div class="font-bold text-[#121417]">${esc(state.user.name || state.user.email)}</div>
+            <div class="text-xs text-stone-500">Role: ${esc(state.user.role)}</div>
           </div>
           <div class="flex gap-2">
-            ${isStaff() ? `<button type="button" onclick="closeAuthModal();openAdminModal();" class="flex-1 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Open Admin</button>` : ""}
-            <button type="button" onclick="window.__logout()" class="flex-1 py-2 rounded-xl border border-rose-300 text-rose-700 text-xs font-semibold">Sign Out</button>
+            ${isStaff() ? `<button type="button" onclick="closeAuthModal();openAdminModal();" class="flex-1 py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Operations Console</button>` : ""}
+            <button type="button" onclick="window.__signOut()" class="flex-1 py-2.5 rounded-xl border border-rose-300 text-rose-700 text-xs font-bold">Sign Out</button>
           </div>
           <div>
-            <h4 class="font-bold text-sm mb-2">Your Bookings (${myOrders.length})</h4>
+            <h4 class="font-bold text-xs uppercase tracking-wider text-stone-500 mb-2">Filed Bookings (${mine.length})</h4>
             <div class="space-y-2 max-h-56 overflow-y-auto">
               ${
-                myOrders.length
-                  ? myOrders
-                      .map(
-                        (o) => `<div class="border border-slate-200 rounded-xl p-2.5 text-xs flex justify-between"><span>${escapeHtml(o.id)} • ${escapeHtml(o.status)}</span><span class="font-bold">${money(o.total)}</span></div>`
-                      )
-                      .join("")
-                  : `<p class="text-xs text-slate-500">No bookings yet.</p>`
+                mine.length
+                  ? mine.map((b) => `<div class="bg-white border border-stone-200 rounded-xl p-3 text-xs flex justify-between"><span>${esc(b.id)} • ${esc(b.eventDate || "-")} • ${esc(b.status)}</span><span class="font-bold">${money(b.total)}</span></div>`).join("")
+                  : `<p class="text-xs text-stone-500">No bookings linked to this account yet.</p>`
               }
             </div>
           </div>
@@ -689,40 +669,36 @@
     }
 
     body.innerHTML = `
-      <form id="login-form" class="space-y-3">
-        <input name="email" type="email" required placeholder="Email address" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
-        <input name="password" type="password" required placeholder="Password" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm">Sign In</button>
+      <form id="portal-login" class="space-y-3">
+        <input name="email" type="email" required placeholder="Email" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-sm" />
+        <input name="password" type="password" required placeholder="Password" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-sm" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold uppercase tracking-[0.14em]">Sign In</button>
       </form>
-      <label class="mt-3 flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-        <input id="guest-checkout-check" type="checkbox" onchange="if(this.checked){closeAuthModal();openCartDrawer();}" />
-        <span>Continue without login (Guest Booking)</span>
-      </label>
-      <hr class="my-4" />
-      <form id="register-form" class="space-y-2.5">
-        <div class="text-xs font-bold text-slate-700">Create Account</div>
-        <input name="name" required placeholder="Full name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="email" type="email" required placeholder="Email" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="phone" placeholder="Phone" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="password" type="password" required placeholder="Password" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <button type="submit" class="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs">Create Account</button>
+      <hr class="my-4 border-stone-300" />
+      <form id="portal-register" class="space-y-2.5">
+        <div class="text-xs font-bold text-stone-700">Register Client Account</div>
+        <input name="name" required placeholder="Full name" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs" />
+        <input name="email" type="email" required placeholder="Email" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs" />
+        <input name="phone" placeholder="Phone" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs" />
+        <input name="password" type="password" required placeholder="Password" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-bold uppercase tracking-[0.14em]">Create Account</button>
       </form>
     `;
 
-    document.getElementById("login-form")?.addEventListener("submit", async (e) => {
+    document.getElementById("portal-login")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const res = await api().login(String(fd.get("email") || ""), String(fd.get("password") || ""));
-      if (!res || !res.ok) return alert(res?.error || "Login failed.");
+      if (!res?.ok) return alert(res?.error || "Login failed.");
       state.user = res.user;
-      if (res.store) applyStorePayload(res.store);
+      if (res.portal) applyPortal(res.portal);
       saveSession();
-      applyBranding();
+      applyBrand();
       renderAll();
-      renderAuthModal();
+      renderAuth();
     });
 
-    document.getElementById("register-form")?.addEventListener("submit", async (e) => {
+    document.getElementById("portal-register")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const res = await api().register({
@@ -731,225 +707,203 @@
         phone: String(fd.get("phone") || ""),
         password: String(fd.get("password") || ""),
       });
-      if (!res || !res.ok) return alert(res?.error || "Registration failed.");
+      if (!res?.ok) return alert(res?.error || "Registration failed.");
       state.user = res.user;
       saveSession();
-      applyBranding();
-      renderAuthModal();
+      applyBrand();
+      renderAuth();
     });
   }
 
-  window.__logout = function () {
+  window.__signOut = () => {
     state.user = null;
     saveSession();
-    applyBranding();
-    renderAuthModal();
+    applyBrand();
+    renderAuth();
   };
 
-  // -------------------- ADMIN & SUPERUSER CONSOLE --------------------
+  // -------------------- OPERATIONS CONSOLE --------------------
 
-  window.openAdminModal = function () {
+  window.openAdminModal = () => {
     if (!isStaff()) return openAuthModal();
-    const modal = document.getElementById("admin-modal");
+    const m = document.getElementById("admin-modal");
     const badge = document.getElementById("admin-role-badge");
     if (badge) badge.textContent = state.user.role.toUpperCase();
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
+    m.classList.remove("hidden");
+    m.classList.add("flex");
     renderAdminTabs();
-    renderAdminContent();
+    renderAdminBody();
   };
 
-  window.closeAdminModal = function () {
-    const modal = document.getElementById("admin-modal");
-    if (!modal) return;
-    modal.classList.add("hidden");
-    modal.classList.remove("flex");
+  window.closeAdminModal = () => {
+    const m = document.getElementById("admin-modal");
+    if (!m) return;
+    m.classList.add("hidden");
+    m.classList.remove("flex");
   };
 
   function renderAdminTabs() {
     const wrap = document.getElementById("admin-tabs");
     if (!wrap) return;
     const tabs = [
-      { id: "packages", label: "Packages" },
-      { id: "assets", label: "Assets" },
-      { id: "orders", label: "Orders" },
-      { id: "settings", label: "Settings" },
+      { id: "productions", label: "Productions" },
+      { id: "yard", label: "Asset Yard" },
+      { id: "bookings", label: "Bookings" },
+      { id: "settings", label: "Brand & Zones" },
     ];
     if (isSuperUser()) {
       tabs.push({ id: "users", label: "Users" });
-      tabs.push({ id: "backup", label: "Backup / Reset" });
+      tabs.push({ id: "snapshots", label: "Snapshots" });
     }
     wrap.innerHTML = tabs
       .map(
-        (t) => `<button type="button" onclick="window.__setAdminTab('${t.id}')" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-left whitespace-nowrap ${
-          state.adminTab === t.id ? "bg-emerald-700 text-white" : "text-slate-700 hover:bg-slate-200/70"
+        (t) => `<button type="button" onclick="window.__adminTab('${t.id}')" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-left whitespace-nowrap ${
+          state.adminTab === t.id ? "bg-[#121417] text-[#E5C98B]" : "text-stone-700 hover:bg-stone-200"
         }">${t.label}</button>`
       )
       .join("");
   }
 
-  window.__setAdminTab = function (tab) {
-    state.adminTab = tab;
+  window.__adminTab = (t) => {
+    state.adminTab = t;
     renderAdminTabs();
-    renderAdminContent();
+    renderAdminBody();
   };
 
-  function renderAdminContent() {
+  function renderAdminBody() {
     const el = document.getElementById("admin-content");
     if (!el) return;
-    if (state.adminTab === "packages") return renderAdminPackages(el);
-    if (state.adminTab === "assets") return renderAdminAssets(el);
-    if (state.adminTab === "orders") return renderAdminOrders(el);
+    if (state.adminTab === "productions") return renderAdminProductions(el);
+    if (state.adminTab === "yard") return renderAdminYard(el);
+    if (state.adminTab === "bookings") return renderAdminBookings(el);
     if (state.adminTab === "settings") return renderAdminSettings(el);
     if (state.adminTab === "users" && isSuperUser()) return renderAdminUsers(el);
-    if (state.adminTab === "backup" && isSuperUser()) return renderAdminBackup(el);
+    if (state.adminTab === "snapshots" && isSuperUser()) return renderAdminSnapshots(el);
   }
 
-  function renderAdminPackages(el) {
-    const editing = state.packages.find((p) => p.id === state.editingPackageId) || {};
-    const firstVar = (editing.variations && editing.variations[0]) || { label: "100 Guests", origPrice: 185000, salePrice: 155000, slots: 5 };
+  function renderAdminProductions(el) {
+    const editing = state.packages.find((p) => p.id === state.editPkgId) || {};
+    const t0 = editing.tiers?.[0] || { label: "100 Guests", origPrice: 240000, salePrice: 205000, slots: 6 };
     el.innerHTML = `
-      <form id="pkg-form" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-        <input name="name" required value="${escapeHtml(editing.name || "")}" placeholder="Package name" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="category" value="${escapeHtml(editing.category || "Weddings & Dawat")}" placeholder="Category" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="varLabel" value="${escapeHtml(firstVar.label)}" placeholder="Tier label (e.g. 100 Guests)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="origPrice" type="number" value="${Number(firstVar.origPrice || 0)}" placeholder="Orig / MRP" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="salePrice" type="number" value="${Number(firstVar.salePrice || 0)}" placeholder="Sale / Rate" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="slots" type="number" value="${Number(firstVar.slots || 5)}" placeholder="Slots" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="description" value="${escapeHtml(editing.description || "")}" placeholder="Description" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+      <form id="adm-pkg-form" class="bg-stone-50 border border-stone-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+        <input name="title" required value="${esc(editing.title || "")}" placeholder="Production title" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="category" value="${esc(editing.category || "Receptions")}" placeholder="Category" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="tierLabel" value="${esc(t0.label)}" placeholder="Tier label" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="origPrice" type="number" value="${Number(t0.origPrice || 0)}" placeholder="Rack / Orig rate" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="salePrice" type="number" value="${Number(t0.salePrice || 0)}" placeholder="Active rate" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="slots" type="number" value="${Number(t0.slots || 6)}" placeholder="Slots" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="tagline" value="${esc(editing.tagline || "")}" placeholder="Tagline / deliverables" class="sm:col-span-2 px-3 py-2 rounded-xl border border-stone-300 text-xs" />
         <div class="flex gap-2">
-          <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold">${editing.id ? "Update" : "Add"} Package</button>
-          ${editing.id ? `<button type="button" onclick="window.__cancelEditPkg()" class="px-3 py-2 rounded-xl border border-slate-300 text-xs">Cancel</button>` : ""}
+          <button type="submit" class="flex-1 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">${editing.id ? "Save" : "Add"}</button>
+          ${editing.id ? `<button type="button" onclick="window.__cancelEditPkg()" class="px-3 py-2 rounded-xl border text-xs">Cancel</button>` : ""}
         </div>
       </form>
       <div class="space-y-2">
         ${state.packages
           .map(
-            (p) => `<div class="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs">
-              <div><span class="font-bold">${escapeHtml(p.name)}</span> <span class="text-slate-500">(${escapeHtml(p.category)})</span></div>
+            (p) => `<div class="border border-stone-200 rounded-xl p-3 flex items-center justify-between text-xs">
+              <div><span class="font-bold">${esc(p.title)}</span> <span class="text-stone-500">(${esc(p.category)})</span></div>
               <div class="flex gap-2">
-                <button type="button" onclick="window.__editPkg('${escapeHtml(p.id)}')" class="px-2.5 py-1 rounded border border-slate-300">Edit</button>
-                <button type="button" onclick="window.__delPkg('${escapeHtml(p.id)}')" class="px-2.5 py-1 rounded border border-rose-300 text-rose-700">Delete</button>
+                <button type="button" onclick="window.__editPkg('${esc(p.id)}')" class="px-2.5 py-1 rounded border">Edit</button>
+                <button type="button" onclick="window.__delPkg('${esc(p.id)}')" class="px-2.5 py-1 rounded border border-rose-300 text-rose-700">Delete</button>
               </div>
             </div>`
           )
           .join("")}
       </div>
     `;
-    document.getElementById("pkg-form")?.addEventListener("submit", async (e) => {
+    document.getElementById("adm-pkg-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const pkg = {
         id: editing.id || undefined,
-        name: String(fd.get("name") || "").trim(),
-        category: String(fd.get("category") || "Events").trim(),
-        description: String(fd.get("description") || "").trim(),
-        image: editing.image || "",
-        variations: [
+        title: String(fd.get("title") || "").trim(),
+        category: String(fd.get("category") || "Signature").trim(),
+        tagline: String(fd.get("tagline") || "").trim(),
+        coverUrl: editing.coverUrl || "",
+        tiers: [
           {
-            label: String(fd.get("varLabel") || "Standard").trim(),
+            label: String(fd.get("tierLabel") || "Standard").trim(),
             origPrice: Number(fd.get("origPrice") || 0),
             salePrice: Number(fd.get("salePrice") || 0),
-            slots: Number(fd.get("slots") || 5),
+            slots: Number(fd.get("slots") || 6),
           },
         ],
-        bulkRule: editing.bulkRule || null,
-        defaultAssets: editing.defaultAssets || [],
+        bundleRule: editing.bundleRule || null,
+        bundledAssets: editing.bundledAssets || [],
         active: true,
       };
       const res = await api().upsertPackage(pkg);
-      if (res && res.ok) {
+      if (res?.ok) {
         pkg.id = res.id;
-        const idx = state.packages.findIndex((x) => x.id === pkg.id);
-        if (idx >= 0) state.packages[idx] = pkg;
+        const i = state.packages.findIndex((x) => x.id === pkg.id);
+        if (i >= 0) state.packages[i] = pkg;
         else state.packages.unshift(pkg);
-        state.editingPackageId = null;
-        renderPackages();
-        renderAdminContent();
+        state.editPkgId = null;
+        renderAll();
+        renderAdminBody();
       }
     });
   }
 
   window.__editPkg = (id) => {
-    state.editingPackageId = id;
-    renderAdminContent();
+    state.editPkgId = id;
+    renderAdminBody();
   };
   window.__cancelEditPkg = () => {
-    state.editingPackageId = null;
-    renderAdminContent();
+    state.editPkgId = null;
+    renderAdminBody();
   };
   window.__delPkg = async (id) => {
     const res = await api().deletePackage(id);
-    if (res && res.ok) {
+    if (res?.ok) {
       state.packages = state.packages.filter((x) => x.id !== id);
-      renderPackages();
-      renderAdminContent();
+      renderAll();
+      renderAdminBody();
     }
   };
 
-  function renderAdminAssets(el) {
-    const editing = state.assets.find((a) => a.assetId === state.editingAssetId) || {};
-    const totalUnits = state.assets.reduce((s, a) => s + Number(a.totalQty || 0), 0);
-    const damagedUnits = state.assets.reduce((s, a) => s + Number(a.damagedQty || 0), 0);
-    const availUnits = Math.max(0, totalUnits - damagedUnits);
-
+  function renderAdminYard(el) {
+    const editing = state.assets.find((a) => a.assetId === state.editAssetId) || {};
     el.innerHTML = `
-      <div class="grid grid-cols-3 gap-3 mb-5">
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3"><div class="text-[11px] text-slate-500">Total Units</div><div class="text-lg font-bold">${totalUnits}</div></div>
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3"><div class="text-[11px] text-slate-500">Damaged / Repair</div><div class="text-lg font-bold text-rose-700">${damagedUnits}</div></div>
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3"><div class="text-[11px] text-slate-500">Available</div><div class="text-lg font-bold text-emerald-700">${availUnits}</div></div>
-      </div>
-
-      <form id="asset-form" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 mb-6">
-        <input name="name" required value="${escapeHtml(editing.name || "")}" placeholder="Asset (e.g. Banquet Tables)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <select name="category" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-          ${["Tables", "Chairs", "Desks", "Lighting", "Misc"]
-            .map((c) => `<option value="${c}" ${editing.category === c ? "selected" : ""}>${c}</option>`)
-            .join("")}
+      <form id="adm-asset-form" class="bg-stone-50 border border-stone-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 mb-6">
+        <input name="name" required value="${esc(editing.name || "")}" placeholder="Asset (e.g. Banquet Tables)" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <select name="category" class="px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white">
+          ${["Tables", "Chairs", "Desks", "Lighting", "Staging"].map((c) => `<option value="${c}" ${editing.category === c ? "selected" : ""}>${c}</option>`).join("")}
         </select>
-        <input name="totalQty" type="number" required value="${Number(editing.totalQty || 0)}" placeholder="Total Qty" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="damagedQty" type="number" value="${Number(editing.damagedQty || 0)}" placeholder="Damaged Qty" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <select name="condition" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-          ${["Good", "Needs Repair", "Retired"]
-            .map((c) => `<option value="${c}" ${editing.condition === c ? "selected" : ""}>${c}</option>`)
-            .join("")}
+        <input name="totalQty" type="number" required value="${Number(editing.totalQty || 0)}" placeholder="Total qty" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="damagedQty" type="number" value="${Number(editing.damagedQty || 0)}" placeholder="Damaged qty" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <select name="condition" class="px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white">
+          ${["Ready", "Repair Queue", "Retired"].map((c) => `<option value="${c}" ${editing.condition === c ? "selected" : ""}>${c}</option>`).join("")}
         </select>
-        <input name="unitRate" type="number" value="${Number(editing.unitRate || 0)}" placeholder="Unit Rate (PKR)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="notes" value="${escapeHtml(editing.notes || "")}" placeholder="Storage / notes" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+        <input name="rentalRate" type="number" value="${Number(editing.rentalRate || 0)}" placeholder="Rate / unit" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="yardZone" value="${esc(editing.yardZone || "Bay A")}" placeholder="Yard bay" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
         <div class="flex gap-2">
-          <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold">${editing.assetId ? "Save" : "Add Asset"}</button>
-          ${editing.assetId ? `<button type="button" onclick="window.__cancelEditAsset()" class="px-2.5 py-2 rounded-xl border border-slate-300 text-xs">X</button>` : ""}
+          <button type="submit" class="flex-1 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">${editing.assetId ? "Save" : "Add"}</button>
+          ${editing.assetId ? `<button type="button" onclick="window.__cancelEditAsset()" class="px-2.5 py-2 rounded-xl border text-xs">X</button>` : ""}
         </div>
       </form>
-
-      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+      <div class="overflow-x-auto border border-stone-200 rounded-xl">
         <table class="w-full text-xs text-left">
-          <thead class="bg-slate-100 text-slate-600">
-            <tr>
-              <th class="p-2.5">Asset</th>
-              <th class="p-2.5">Category</th>
-              <th class="p-2.5">Total</th>
-              <th class="p-2.5">Damaged</th>
-              <th class="p-2.5">Avail</th>
-              <th class="p-2.5">Actions</th>
-            </tr>
+          <thead class="bg-stone-100 text-stone-600">
+            <tr><th class="p-2.5">Asset</th><th class="p-2.5">Bay</th><th class="p-2.5">Total</th><th class="p-2.5">Dmg</th><th class="p-2.5">Ready</th><th class="p-2.5">Actions</th></tr>
           </thead>
-          <tbody class="divide-y divide-slate-200">
+          <tbody class="divide-y divide-stone-200">
             ${state.assets
               .map((a) => {
-                const avail = Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
+                const ready = Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
                 return `<tr>
-                  <td class="p-2.5 font-semibold">${escapeHtml(a.name)}</td>
-                  <td class="p-2.5">${escapeHtml(a.category)}</td>
+                  <td class="p-2.5 font-bold">${esc(a.name)}</td>
+                  <td class="p-2.5">${esc(a.yardZone || "-")}</td>
                   <td class="p-2.5">${Number(a.totalQty || 0)}</td>
                   <td class="p-2.5 text-rose-700">${Number(a.damagedQty || 0)}</td>
-                  <td class="p-2.5 text-emerald-700 font-bold">${avail}</td>
+                  <td class="p-2.5 text-emerald-800 font-bold">${ready}</td>
                   <td class="p-2.5 flex flex-wrap gap-1">
-                    <button type="button" onclick="window.__adjAsset('${escapeHtml(a.assetId)}','totalQty',1)" class="px-2 py-0.5 rounded border">+1</button>
-                    <button type="button" onclick="window.__adjAsset('${escapeHtml(a.assetId)}','totalQty',-1)" class="px-2 py-0.5 rounded border">-1</button>
-                    <button type="button" onclick="window.__adjAsset('${escapeHtml(a.assetId)}','damagedQty',1)" class="px-2 py-0.5 rounded border text-rose-700">+Dmg</button>
-                    <button type="button" onclick="window.__editAsset('${escapeHtml(a.assetId)}')" class="px-2 py-0.5 rounded border">Edit</button>
-                    <button type="button" onclick="window.__delAsset('${escapeHtml(a.assetId)}')" class="px-2 py-0.5 rounded border text-rose-700">Del</button>
+                    <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','totalQty',1)" class="px-2 py-0.5 rounded border">+1</button>
+                    <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','totalQty',-1)" class="px-2 py-0.5 rounded border">-1</button>
+                    <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','damagedQty',1)" class="px-2 py-0.5 rounded border text-rose-700">+Dmg</button>
+                    <button type="button" onclick="window.__editAsset('${esc(a.assetId)}')" class="px-2 py-0.5 rounded border">Edit</button>
+                    <button type="button" onclick="window.__delAsset('${esc(a.assetId)}')" class="px-2 py-0.5 rounded border text-rose-700">Del</button>
                   </td>
                 </tr>`;
               })
@@ -958,8 +912,7 @@
         </table>
       </div>
     `;
-
-    document.getElementById("asset-form")?.addEventListener("submit", async (e) => {
+    document.getElementById("adm-asset-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const totalQty = Number(fd.get("totalQty") || 0);
@@ -967,73 +920,72 @@
       const asset = {
         assetId: editing.assetId || undefined,
         name: String(fd.get("name") || "").trim(),
-        category: String(fd.get("category") || "Misc"),
+        category: String(fd.get("category") || "Tables"),
         totalQty,
         damagedQty,
         availableQty: Math.max(0, totalQty - damagedQty),
-        condition: String(fd.get("condition") || "Good"),
-        unitRate: Number(fd.get("unitRate") || 0),
-        notes: String(fd.get("notes") || "").trim(),
+        condition: String(fd.get("condition") || "Ready"),
+        rentalRate: Number(fd.get("rentalRate") || 0),
+        yardZone: String(fd.get("yardZone") || "Bay A").trim(),
+        notes: editing.notes || "",
       };
       const res = await api().upsertAsset(asset);
-      if (res && res.ok) {
+      if (res?.ok) {
         asset.assetId = res.assetId;
-        const idx = state.assets.findIndex((x) => x.assetId === asset.assetId);
-        if (idx >= 0) state.assets[idx] = asset;
+        const i = state.assets.findIndex((x) => x.assetId === asset.assetId);
+        if (i >= 0) state.assets[i] = asset;
         else state.assets.unshift(asset);
-        state.editingAssetId = null;
-        renderAssetFilters();
-        renderAssetsShowcase();
-        renderAdminContent();
+        state.editAssetId = null;
+        renderAll();
+        renderAdminBody();
       }
     });
   }
 
   window.__editAsset = (id) => {
-    state.editingAssetId = id;
-    renderAdminContent();
+    state.editAssetId = id;
+    renderAdminBody();
   };
   window.__cancelEditAsset = () => {
-    state.editingAssetId = null;
-    renderAdminContent();
+    state.editAssetId = null;
+    renderAdminBody();
   };
   window.__adjAsset = async (assetId, field, delta) => {
     const res = await api().adjustAssetStock(assetId, field, delta);
-    if (res && res.ok) {
+    if (res?.ok) {
       const a = state.assets.find((x) => x.assetId === assetId);
       if (a) {
         a[field] = Math.max(0, Number(a[field] || 0) + delta);
         a.availableQty = Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
       }
-      renderAssetsShowcase();
-      renderAdminContent();
+      renderAll();
+      renderAdminBody();
     }
   };
   window.__delAsset = async (assetId) => {
     const res = await api().deleteAsset(assetId);
-    if (res && res.ok) {
+    if (res?.ok) {
       state.assets = state.assets.filter((x) => x.assetId !== assetId);
-      renderAssetFilters();
-      renderAssetsShowcase();
-      renderAdminContent();
+      renderAll();
+      renderAdminBody();
     }
   };
 
-  function renderAdminOrders(el) {
-    if (!state.orders.length) {
-      el.innerHTML = `<p class="text-sm text-slate-500">No bookings yet.</p>`;
+  function renderAdminBookings(el) {
+    if (!state.bookings.length) {
+      el.innerHTML = `<p class="text-sm text-stone-500">No bookings filed yet.</p>`;
       return;
     }
-    el.innerHTML = `<div class="space-y-2.5">${state.orders
+    el.innerHTML = `<div class="space-y-2.5">${state.bookings
       .map(
-        (o) => `<div class="border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+        (b) => `<div class="border border-stone-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div>
-            <div class="font-bold">${escapeHtml(o.id)} — ${escapeHtml(o.customer?.name || "Client")}</div>
-            <div class="text-slate-500">Event: ${escapeHtml(o.customer?.eventDate || "-")} • Total: ${money(o.total)}</div>
+            <div class="font-bold">${esc(b.id)} — ${esc(b.client?.name || "Client")}</div>
+            <div class="text-stone-500">Event Date: ${esc(b.eventDate || "-")} • Total: ${money(b.total)}</div>
           </div>
-          <select onchange="window.__setOrderStatus('${escapeHtml(o.id)}',this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
-            ${["Pending", "Confirmed", "Completed", "Cancelled"]
-              .map((st) => `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`)
+          <select onchange="window.__bookingStatus('${esc(b.id)}',this.value)" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white">
+            ${["Pending Review", "Confirmed", "Dispatched", "Completed", "Cancelled"]
+              .map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`)
               .join("")}
           </select>
         </div>`
@@ -1041,28 +993,28 @@
       .join("")}</div>`;
   }
 
-  window.__setOrderStatus = async (id, status) => {
-    const res = await api().updateOrderStatus(id, status);
-    if (res && res.ok) {
-      const o = state.orders.find((x) => x.id === id);
-      if (o) o.status = status;
+  window.__bookingStatus = async (id, status) => {
+    const res = await api().updateBookingStatus(id, status);
+    if (res?.ok) {
+      const b = state.bookings.find((x) => x.id === id);
+      if (b) b.status = status;
     }
   };
 
   function renderAdminSettings(el) {
     el.innerHTML = `
-      <form id="settings-form" class="space-y-3 max-w-xl">
-        <input name="brandName" value="${escapeHtml(state.settings.brandName || "")}" placeholder="Brand Name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="areasCovered" value="${escapeHtml(state.settings.areasCovered || "")}" placeholder="Areas Covered (comma separated)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-        <input name="whatsapp" value="${escapeHtml(state.settings.whatsapp || "")}" placeholder="WhatsApp number" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+      <form id="adm-settings-form" class="space-y-3 max-w-xl">
+        <input name="brandName" value="${esc(state.settings.brandName || "")}" placeholder="Brand Name" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="areasCovered" value="${esc(state.settings.areasCovered || "")}" placeholder="Zones (comma separated)" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+        <input name="whatsapp" value="${esc(state.settings.whatsapp || "")}" placeholder="WhatsApp number" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
         <div class="grid grid-cols-2 gap-3">
-          <input name="coreZoneFee" type="number" value="${Number(state.settings.coreZoneFee || 0)}" placeholder="Core Zone Fee" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-          <input name="outskirtsZoneFee" type="number" value="${Number(state.settings.outskirtsZoneFee || 7500)}" placeholder="Outskirts Fee" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          <input name="coreZoneFee" type="number" value="${Number(state.settings.coreZoneFee || 0)}" placeholder="Core Zone Fee" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+          <input name="outskirtsZoneFee" type="number" value="${Number(state.settings.outskirtsZoneFee || 8500)}" placeholder="Outskirts Fee" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
         </div>
-        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold">Save Settings</button>
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Save Settings</button>
       </form>
     `;
-    document.getElementById("settings-form")?.addEventListener("submit", async (e) => {
+    document.getElementById("adm-settings-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const next = {
@@ -1070,12 +1022,12 @@
         areasCovered: String(fd.get("areasCovered") || ""),
         whatsapp: String(fd.get("whatsapp") || ""),
         coreZoneFee: Number(fd.get("coreZoneFee") || 0),
-        outskirtsZoneFee: Number(fd.get("outskirtsZoneFee") || 0),
+        outskirtsZoneFee: Number(fd.get("outskirtsZoneFee") || 8500),
       };
       const res = await api().saveSettings(next);
-      if (res && res.ok) {
+      if (res?.ok) {
         state.settings = { ...state.settings, ...next };
-        applyBranding();
+        applyBrand();
         alert("Settings saved.");
       }
     });
@@ -1084,11 +1036,11 @@
   function renderAdminUsers(el) {
     el.innerHTML = `<div class="space-y-2">${state.users
       .map(
-        (u) => `<div class="border border-slate-200 rounded-xl p-3 flex items-center justify-between text-xs">
-          <div><span class="font-bold">${escapeHtml(u.name || u.email)}</span> <span class="text-slate-500">(${escapeHtml(u.role)})</span></div>
-          <button type="button" onclick="window.__toggleUser('${escapeHtml(u.id)}')" class="px-3 py-1 rounded border ${
-            u.active === false ? "border-emerald-300 text-emerald-700" : "border-rose-300 text-rose-700"
-          }">${u.active === false ? "Activate" : "Deactivate"}</button>
+        (u) => `<div class="border border-stone-200 rounded-xl p-3 flex items-center justify-between text-xs">
+          <div><span class="font-bold">${esc(u.name || u.email)}</span> <span class="text-stone-500">(${esc(u.role)})</span></div>
+          <button type="button" onclick="window.__toggleUser('${esc(u.id)}')" class="px-3 py-1 rounded border ${
+            u.active === false ? "border-emerald-300 text-emerald-800" : "border-rose-300 text-rose-700"
+          }">${u.active === false ? "Enable" : "Disable"}</button>
         </div>`
       )
       .join("")}</div>`;
@@ -1096,84 +1048,64 @@
 
   window.__toggleUser = async (id) => {
     const res = await api().toggleUserActive(id);
-    if (res && res.ok) {
+    if (res?.ok) {
       const u = state.users.find((x) => x.id === id);
       if (u) u.active = res.active;
-      renderAdminContent();
+      renderAdminBody();
     }
   };
 
-  function renderAdminBackup(el) {
+  function renderAdminSnapshots(el) {
     el.innerHTML = `
       <div class="space-y-4 max-w-xl">
         <div class="flex flex-wrap gap-2">
-          <button type="button" onclick="window.__exportSnapshot()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Download JSON Backup (incl. Assets)</button>
-          <button type="button" onclick="window.__resetStore()" class="px-4 py-2 rounded-xl border border-rose-300 text-rose-700 text-xs font-semibold">Reset Store Data</button>
+          <button type="button" onclick="window.__dlSnap()" class="px-4 py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Export JSON Snapshot</button>
+          <button type="button" onclick="window.__wipeSnap()" class="px-4 py-2.5 rounded-xl border border-rose-300 text-rose-700 text-xs font-bold">Reset Portal Data</button>
         </div>
         <div>
-          <label class="block text-xs font-semibold mb-1">Restore from JSON Snapshot</label>
-          <input type="file" accept="application/json" onchange="window.__restoreSnapshotFile(this)" class="text-xs" />
+          <label class="block text-xs font-bold mb-1">Restore JSON Snapshot</label>
+          <input type="file" accept="application/json" onchange="window.__ulSnap(this)" class="text-xs" />
         </div>
       </div>
     `;
   }
 
-  window.__exportSnapshot = async () => {
+  window.__dlSnap = async () => {
     const res = await api().backupStore();
-    const snap = res && res.snapshot ? res.snapshot : { packages: state.packages, assets: state.assets, orders: state.orders };
+    const snap = res?.snapshot || { packages: state.packages, assets: state.assets, bookings: state.bookings, reviews: state.reviews };
     const blob = new Blob([JSON.stringify(snap, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `halvi-events-backup-${Date.now()}.json`;
+    a.download = `halvi-events-os-${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  window.__restoreSnapshotFile = async (input) => {
-    const file = input.files && input.files[0];
-    if (!file) return;
-    const snap = JSON.parse(await file.text());
+  window.__ulSnap = async (input) => {
+    const f = input.files?.[0];
+    if (!f) return;
+    const snap = JSON.parse(await f.text());
     const res = await api().restoreStore(snap);
-    if (res && res.ok) {
-      applyStorePayload(snap);
+    if (res?.ok) {
+      applyPortal(snap);
       renderAll();
       alert("Snapshot restored.");
     }
   };
 
-  window.__resetStore = async () => {
-    if (!confirm("Reset packages, assets, orders, reviews, and promotions?")) return;
+  window.__wipeSnap = async () => {
+    if (!confirm("Reset productions, asset yard, bookings, and reviews?")) return;
     const res = await api().resetStore();
-    if (res && res.ok) {
+    if (res?.ok) {
       state.packages = [];
       state.assets = [];
-      state.orders = [];
+      state.bookings = [];
       state.reviews = [];
       renderAll();
-      renderAdminContent();
+      renderAdminBody();
     }
   };
 
-  // -------------------- SHARING & DEEP LINKS --------------------
-
-  window.shareItem = async function (kind, id) {
-    const url = `${window.location.origin}${window.location.pathname}?${kind}=${encodeURIComponent(id)}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: state.settings.brandName, url });
-        return;
-      } catch (_) {}
-    }
-    navigator.clipboard?.writeText(url);
-    alert("Link copied: " + url);
-  };
-
-  function handleDeepLink() {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("package")) document.getElementById("packages")?.scrollIntoView({ behavior: "smooth" });
-    if (params.get("asset")) document.getElementById("assets-showcase")?.scrollIntoView({ behavior: "smooth" });
-  }
-
-  document.addEventListener("DOMContentLoaded", initApp);
+  document.addEventListener("DOMContentLoaded", init);
 })();
