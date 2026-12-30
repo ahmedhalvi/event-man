@@ -3,70 +3,90 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Halvi Events &amp; Gatherings — Event Packages &amp; Asset Rentals</title>
-  <meta name="description" content="Event packages, flexible tier pricing, and physical asset rentals (tables, chairs, desks, lighting) across Karachi South." />
-  <meta property="og:title" content="Halvi Events &amp; Gatherings" />
-  <meta property="og:description" content="Flexible event packages and reusable asset inventory management." />
-  <meta property="og:type" content="website" />
+  <title>Halvi Events &amp; Gatherings — Event Packages &amp; Rental Assets</title>
+  <meta name="description" content="Event packages, flexible editable tier pricing, and reusable rental assets across Karachi South." />
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="./config.js"></script>
   <script src="./api.js"></script>
 
   <style>
-    html, body { overflow-x: hidden; }
+    :root {
+      --cream: #faf7f2;
+      --forest: #0f2f24;
+      --forest-mid: #164232;
+      --gold: #d4a853;
+    }
+    html, body { overflow-x: hidden; background: var(--cream); color: #1c1917; }
+    .hero-bg {
+      background:
+        radial-gradient(circle at 18% 20%, rgba(212, 168, 83, 0.22), transparent 42%),
+        radial-gradient(circle at 85% 75%, rgba(16, 185, 129, 0.18), transparent 48%),
+        linear-gradient(135deg, #091d16 0%, #0f2f24 52%, #1c1917 100%);
+    }
+    .glass-tile {
+      background: rgba(255, 255, 255, 0.11);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
     .category-scroll-wrap { position: relative; }
     .category-scroll-wrap::after {
       content: "";
       position: absolute;
       top: 0;
       right: 0;
-      width: 36px;
+      width: 40px;
       height: 100%;
       pointer-events: none;
-      background: linear-gradient(to right, rgba(248, 250, 252, 0), rgba(248, 250, 252, 0.95));
-    }
-    .glass-card {
-      background: rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: linear-gradient(to right, rgba(250, 247, 242, 0), rgba(250, 247, 242, 0.96));
     }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+<body class="min-h-screen flex flex-col">
 
-  <!-- Top Bar -->
-  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
+  <!-- Sticky Top Bar -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-stone-200">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <a href="#top" class="flex items-center gap-2.5 shrink-0">
-        <img id="brand-logo" src="" alt="Halvi Events Logo" class="hidden h-9 w-9 rounded-lg object-cover border border-slate-200" />
+        <div class="h-10 w-10 rounded-xl bg-[#0f2f24] text-[#f3d58d] font-extrabold flex items-center justify-center text-sm border border-[#d4a853]/40">
+          HE
+        </div>
         <div class="leading-tight">
-          <div id="brand-name" class="font-bold text-slate-900 text-sm sm:text-base">Halvi Events &amp; Gatherings</div>
-          <div id="brand-areas-short" class="text-[11px] text-slate-500 hidden sm:block">Clifton • DHA • PECHS • Saddar</div>
+          <div id="brand-name" class="font-bold text-stone-900 text-sm sm:text-base">Halvi Events &amp; Gatherings</div>
+          <div class="text-[10px] tracking-wider uppercase text-stone-500">Events &amp; Asset Rentals</div>
         </div>
       </a>
 
-      <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
-        <a href="#packages" class="hover:text-emerald-700 transition">Packages</a>
-        <a href="#assets-showcase" class="hover:text-emerald-700 transition">Assets</a>
-        <a href="#reviews" class="hover:text-emerald-700 transition">Reviews</a>
-        <a href="#areas" class="hover:text-emerald-700 transition">Areas</a>
+      <nav class="hidden lg:flex items-center gap-6 text-sm font-medium text-stone-600">
+        <a href="#packages" class="hover:text-[#0f2f24] transition">Packages</a>
+        <a href="#assets-showcase" class="hover:text-[#0f2f24] transition">Assets</a>
+        <a href="#reviews" class="hover:text-[#0f2f24] transition">Reviews</a>
+        <a href="#areas" class="hover:text-[#0f2f24] transition">Areas</a>
       </nav>
+
+      <div class="hidden sm:flex items-center bg-stone-100 border border-stone-200 rounded-full px-3.5 py-1.5 w-56 xl:w-64">
+        <input
+          id="global-search"
+          type="search"
+          placeholder="Search packages, tables, chairs..."
+          class="bg-transparent text-xs text-stone-800 placeholder-stone-400 focus:outline-none w-full"
+        />
+      </div>
 
       <div class="flex items-center gap-2 shrink-0">
         <button
           id="auth-btn"
           type="button"
           onclick="openAuthModal()"
-          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-slate-300 text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+          class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium border border-stone-300 text-stone-800 hover:bg-stone-100 whitespace-nowrap"
         >
-          Account
+          Login / Account
         </button>
         <button
           id="admin-btn"
           type="button"
           onclick="openAdminModal()"
-          class="hidden px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-900 text-white hover:bg-slate-800 whitespace-nowrap"
+          class="hidden px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800 whitespace-nowrap"
         >
           Admin
         </button>
@@ -74,199 +94,216 @@
           id="cart-btn"
           type="button"
           onclick="openCartDrawer()"
-          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-700 text-white hover:bg-emerald-800 whitespace-nowrap flex items-center gap-1.5"
+          class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-[#0f2f24] text-white hover:bg-[#164232] whitespace-nowrap flex items-center gap-1.5"
         >
           <span>Booking</span>
-          <span id="cart-count" class="bg-white/20 px-1.5 py-0.5 rounded-full text-xs">0</span>
+          <span id="cart-count" class="bg-[#d4a853] text-stone-950 px-1.5 py-0.5 rounded-full text-[11px] font-bold">0</span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Hero Section -->
-  <section id="top" class="relative overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-900 text-white">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
-      <div class="max-w-2xl">
-        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 mb-4">
-          Flexible Package Pricing + Live Asset Inventory
-        </span>
-        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-          Seamless Events &amp; Verified Rental Assets
+  <!-- Editorial Hero (AR Products parity) -->
+  <section id="top" class="hero-bg text-white border-b border-stone-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <div class="lg:col-span-7">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-medium bg-white/10 border border-[#d4a853]/40 text-[#f3d58d] mb-5">
+          <span class="h-2 w-2 rounded-full bg-[#d4a853]"></span>
+          Karachi South • Flexible Tier Pricing &amp; Verified Assets
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1]">
+          Curated <span class="text-[#e5be6b]">Events, Stages</span> &amp; Rental Assets
         </h1>
-        <p class="mt-4 text-emerald-100/90 text-sm sm:text-base">
-          Book transparent event tiers with optional multi-event discounts, and track tables, chairs, desks, and lighting in real time.
+        <p class="mt-4 text-stone-200/90 text-sm sm:text-base max-w-xl leading-relaxed">
+          Transparent package tiers with multi-event bundle savings, paired with live inventory for tables, chairs, desks, and lighting.
         </p>
-        <div class="mt-6 flex flex-wrap gap-3">
-          <a href="#packages" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition">
-            Explore Packages
+
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <a href="#packages" class="px-6 py-3 rounded-full bg-[#d4a853] hover:bg-[#e5be6b] text-stone-950 font-bold text-sm transition">
+            Explore Packages →
           </a>
-          <a href="#assets-showcase" class="px-5 py-2.5 rounded-xl glass-card hover:bg-white/20 text-white font-semibold text-sm transition">
-            View Assets
+          <a href="#assets-showcase" class="px-5 py-3 rounded-full glass-tile hover:bg-white/20 text-white font-semibold text-sm transition">
+            Asset Inventory
           </a>
+        </div>
+
+        <div class="mt-8 grid grid-cols-3 gap-4 max-w-md pt-4 border-t border-white/15">
+          <div>
+            <div class="text-xl sm:text-2xl font-extrabold text-[#f3d58d]">Tiered</div>
+            <div class="text-[11px] text-stone-300">Editable Rates</div>
+          </div>
+          <div>
+            <div class="text-xl sm:text-2xl font-extrabold text-[#f3d58d]">Live</div>
+            <div class="text-[11px] text-stone-300">Stock &amp; Damage</div>
+          </div>
+          <div>
+            <div class="text-xl sm:text-2xl font-extrabold text-[#f3d58d]">Zone</div>
+            <div class="text-[11px] text-stone-300">Area Surcharges</div>
+          </div>
         </div>
       </div>
 
-      <div class="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="glass-card rounded-2xl p-4">
-          <div class="text-xs text-emerald-200">Packages</div>
-          <div class="font-semibold text-sm mt-1">Tiered &amp; Editable</div>
-        </div>
-        <div class="glass-card rounded-2xl p-4">
-          <div class="text-xs text-emerald-200">Assets</div>
-          <div class="font-semibold text-sm mt-1">Tables, Chairs &amp; Desks</div>
-        </div>
-        <div class="glass-card rounded-2xl p-4">
-          <div class="text-xs text-emerald-200">Coverage</div>
-          <div class="font-semibold text-sm mt-1">Karachi South + Zones</div>
-        </div>
-        <div class="glass-card rounded-2xl p-4">
-          <div class="text-xs text-emerald-200">Backend</div>
-          <div class="font-semibold text-sm mt-1">Sheets + Drive Ready</div>
-        </div>
+      <!-- Right 4 Glass Category Tiles -->
+      <div class="lg:col-span-5 grid grid-cols-2 gap-3.5">
+        <a href="#packages" onclick="window.__selectPkgCat && window.__selectPkgCat('Weddings & Dawat')" class="glass-tile rounded-2xl p-4 hover:bg-white/20 transition relative">
+          <span class="absolute top-3 right-3 h-6 min-w-6 px-1.5 rounded-full bg-[#d4a853] text-stone-950 text-[11px] font-extrabold flex items-center justify-center">01</span>
+          <div class="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center text-lg mb-3">✨</div>
+          <div class="font-bold text-sm text-white">Weddings &amp; Dawat</div>
+          <div class="text-[11px] text-stone-300 mt-0.5">Stage, seating &amp; decor tiers</div>
+        </a>
+
+        <a href="#packages" onclick="window.__selectPkgCat && window.__selectPkgCat('Corporate')" class="glass-tile rounded-2xl p-4 hover:bg-white/20 transition relative">
+          <span class="absolute top-3 right-3 h-6 min-w-6 px-1.5 rounded-full bg-[#d4a853] text-stone-950 text-[11px] font-extrabold flex items-center justify-center">02</span>
+          <div class="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center text-lg mb-3">🏛️</div>
+          <div class="font-bold text-sm text-white">Corporate</div>
+          <div class="text-[11px] text-stone-300 mt-0.5">Desks, podium &amp; AV layouts</div>
+        </a>
+
+        <a href="#assets-showcase" onclick="window.__selectAssetCat && window.__selectAssetCat('Tables')" class="glass-tile rounded-2xl p-4 hover:bg-white/20 transition relative">
+          <span class="absolute top-3 right-3 h-6 min-w-6 px-1.5 rounded-full bg-[#d4a853] text-stone-950 text-[11px] font-extrabold flex items-center justify-center">03</span>
+          <div class="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center text-lg mb-3">🪑</div>
+          <div class="font-bold text-sm text-white">Tables &amp; Chairs</div>
+          <div class="text-[11px] text-stone-300 mt-0.5">Banquet, Chiavari &amp; desks</div>
+        </a>
+
+        <a href="#assets-showcase" onclick="window.__selectAssetCat && window.__selectAssetCat('Lighting')" class="glass-tile rounded-2xl p-4 hover:bg-white/20 transition relative">
+          <span class="absolute top-3 right-3 h-6 min-w-6 px-1.5 rounded-full bg-[#d4a853] text-stone-950 text-[11px] font-extrabold flex items-center justify-center">04</span>
+          <div class="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center text-lg mb-3">💡</div>
+          <div class="font-bold text-sm text-white">Lighting &amp; Props</div>
+          <div class="text-[11px] text-stone-300 mt-0.5">Warm strings &amp; uplights</div>
+        </a>
       </div>
     </div>
   </section>
 
   <!-- Main Content -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-10 space-y-14">
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-12 space-y-16">
 
-    <!-- Packages Section -->
+    <!-- Packages -->
     <section id="packages">
-      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
         <div>
-          <h2 class="text-2xl font-bold text-slate-900">Event Packages</h2>
-          <p class="text-sm text-slate-500">Select a guest capacity tier, promo rate, or bundle discount.</p>
+          <div class="text-[11px] font-bold uppercase tracking-widest text-[#9a6b1d]">Our Offerings</div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-stone-900 mt-0.5">Event Packages</h2>
         </div>
         <div class="category-scroll-wrap overflow-x-auto pb-1">
-          <div id="category-tabs" class="flex items-center gap-2 whitespace-nowrap pr-8">
-            <button type="button" data-category="All" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-700 text-white">All</button>
-          </div>
+          <div id="category-tabs" class="flex items-center gap-2 whitespace-nowrap pr-10"></div>
         </div>
       </div>
-
-      <div id="packages-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        <div class="bg-white border border-slate-200 rounded-2xl p-6 text-sm text-slate-500">
-          Loading packages...
-        </div>
-      </div>
+      <div id="packages-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
     </section>
 
-    <!-- Assets Showcase Section -->
+    <!-- Rental Assets -->
     <section id="assets-showcase">
-      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
         <div>
-          <h2 class="text-2xl font-bold text-slate-900">Rental Assets &amp; Inventory</h2>
-          <p class="text-sm text-slate-500">Live availability across tables, chairs, desks, and event equipment.</p>
+          <div class="text-[11px] font-bold uppercase tracking-widest text-[#9a6b1d]">Yard &amp; Warehouse</div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-stone-900 mt-0.5">Rental Assets &amp; Inventory</h2>
         </div>
         <div id="asset-category-filters" class="flex flex-wrap gap-2"></div>
       </div>
-
-      <div id="assets-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white border border-slate-200 rounded-2xl p-5 text-sm text-slate-500">
-          Loading assets...
-        </div>
-      </div>
+      <div id="assets-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
     </section>
 
-    <!-- Reviews Section -->
-    <section id="reviews" class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-      <div class="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6">
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-xl font-bold text-slate-900">Client Reviews</h2>
+    <!-- Reviews (2x2 Slider + Sticky Form) -->
+    <section id="reviews" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div class="lg:col-span-8 bg-white border border-stone-200 rounded-3xl p-6 shadow-sm">
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-widest text-[#9a6b1d]">Client Feedback</div>
+            <h2 class="text-xl sm:text-2xl font-extrabold text-stone-900">Recent Reviews</h2>
+          </div>
           <div class="flex items-center gap-2">
-            <button id="reviews-prev" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-slate-100">&lt;</button>
-            <span id="reviews-page-label" class="text-xs font-medium text-slate-600">1 / 1</span>
-            <button id="reviews-next" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-slate-100">&gt;</button>
+            <button id="reviews-prev" type="button" class="h-9 w-9 rounded-full border border-stone-300 hover:bg-stone-100 font-bold text-sm">&lt;</button>
+            <span id="reviews-page-label" class="text-xs font-semibold text-stone-600 px-1">1 / 1</span>
+            <button id="reviews-next" type="button" class="h-9 w-9 rounded-full border border-stone-300 hover:bg-stone-100 font-bold text-sm">&gt;</button>
           </div>
         </div>
-        <div id="reviews-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <p class="text-sm text-slate-500">No reviews yet.</p>
-        </div>
+        <div id="reviews-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
       </div>
 
-      <form id="review-form" class="lg:sticky lg:top-24 bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
-        <h3 class="text-lg font-bold text-slate-900">Write a Review</h3>
-        <input name="name" type="text" required placeholder="Your name" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
-        <select name="rating" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm">
+      <form id="review-form" class="lg:col-span-4 lg:sticky lg:top-24 bg-white border border-stone-200 rounded-3xl p-6 shadow-sm space-y-3">
+        <h3 class="text-lg font-extrabold text-stone-900">Write a Review</h3>
+        <input name="name" type="text" required placeholder="Your name" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
+        <select name="rating" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm bg-white">
           <option value="5">5 — Excellent</option>
           <option value="4">4 — Very Good</option>
           <option value="3">3 — Good</option>
           <option value="2">2 — Fair</option>
           <option value="1">1 — Poor</option>
         </select>
-        <textarea name="comment" rows="3" required placeholder="Share your experience..." class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"></textarea>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm">
+        <textarea name="comment" rows="3" required placeholder="How was the setup and asset quality?" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"></textarea>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0f2f24] hover:bg-[#164232] text-white font-semibold text-sm">
           Submit Review
         </button>
       </form>
     </section>
 
-    <!-- Coverage Areas Section -->
-    <section id="areas" class="bg-white border border-slate-200 rounded-2xl p-6">
-      <h2 class="text-xl font-bold text-slate-900">Areas Covered</h2>
-      <p class="text-sm text-slate-500 mt-1">
-        Core zones included at standard zone rate; outskirts support configurable travel surcharges.
-      </p>
+    <!-- Areas Covered -->
+    <section id="areas" class="bg-white border border-stone-200 rounded-3xl p-6 shadow-sm">
+      <div class="text-[11px] font-bold uppercase tracking-widest text-[#9a6b1d]">Service Zones</div>
+      <h2 class="text-xl font-extrabold text-stone-900 mt-0.5">Areas Covered</h2>
+      <p class="text-sm text-stone-500 mt-1">Core Karachi South zones plus configurable travel surcharges for outskirts.</p>
       <div id="areas-list" class="mt-4 flex flex-wrap gap-2"></div>
     </section>
   </main>
 
   <!-- Footer -->
-  <footer class="bg-slate-900 text-slate-300 py-8 mt-12">
+  <footer class="bg-[#091d16] text-stone-300 py-8 mt-10">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm">
-      <div id="footer-brand">Halvi Events &amp; Gatherings</div>
-      <div class="text-slate-400">Built for Google Sheets + Drive now, REST API ready.</div>
+      <div id="footer-brand" class="font-semibold text-white">Halvi Events &amp; Gatherings</div>
+      <div class="text-stone-400 text-xs">Google Sheets + Drive backend • Migration-ready adapter</div>
     </div>
   </footer>
 
-  <!-- Booking / Cart Drawer -->
-  <aside id="cart-drawer" class="fixed inset-0 z-50 hidden bg-slate-950/50 justify-end">
+  <!-- Booking Drawer -->
+  <aside id="cart-drawer" class="fixed inset-0 z-50 hidden bg-stone-950/55 justify-end">
     <div class="w-full max-w-md bg-white h-full flex flex-col shadow-2xl">
-      <div class="p-4 border-b border-slate-200 flex items-center justify-between">
-        <h3 class="font-bold text-lg">Booking Summary</h3>
-        <button type="button" onclick="closeCartDrawer()" class="px-2.5 py-1 rounded-lg border border-slate-300 text-sm">Close</button>
+      <div class="p-4 border-b border-stone-200 flex items-center justify-between bg-[#0f2f24] text-white">
+        <h3 class="font-bold text-base">Booking &amp; Asset List</h3>
+        <button type="button" onclick="closeCartDrawer()" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">Close</button>
       </div>
       <div id="cart-body" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
-      <div id="cart-footer" class="p-4 border-t border-slate-200 space-y-2 bg-slate-50"></div>
+      <div id="cart-footer" class="p-4 border-t border-stone-200 space-y-2 bg-stone-50"></div>
     </div>
   </aside>
 
   <!-- Auth / Account Modal -->
-  <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 items-center justify-center p-4">
-    <div id="auth-modal-panel" class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-      <div class="p-4 border-b border-slate-200 flex items-center justify-between">
-        <h3 id="auth-modal-title" class="font-bold text-lg">Account</h3>
-        <button type="button" onclick="closeAuthModal()" class="px-2.5 py-1 rounded-lg border border-slate-300 text-sm">Close</button>
+  <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-stone-950/60 items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="p-4 border-b border-stone-200 flex items-center justify-between bg-[#0f2f24] text-white">
+        <h3 class="font-bold text-base">Account &amp; Bookings</h3>
+        <button type="button" onclick="closeAuthModal()" class="px-3 py-1 rounded-lg bg-white/10 text-xs">Close</button>
       </div>
       <div id="auth-modal-body" class="p-5 overflow-y-auto flex-1"></div>
     </div>
   </div>
 
   <!-- Admin / SuperUser Modal -->
-  <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 items-center justify-center p-4">
-    <div class="w-full max-w-6xl h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
+  <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-stone-950/65 items-center justify-center p-4">
+    <div class="w-full max-w-6xl h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between bg-[#091d16] text-white">
         <div class="flex items-center gap-3">
           <h3 class="font-bold text-base sm:text-lg">Admin &amp; SuperUser Console</h3>
-          <span id="admin-role-badge" class="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200"></span>
+          <span id="admin-role-badge" class="text-xs px-2.5 py-0.5 rounded-full bg-[#d4a853]/20 text-[#f3d58d]"></span>
         </div>
         <button type="button" onclick="closeAdminModal()" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-sm">Close</button>
       </div>
       <div class="flex flex-1 min-h-0 flex-col md:flex-row">
-        <aside id="admin-tabs" class="w-full md:w-52 border-b md:border-b-0 md:border-r border-slate-200 bg-slate-50 p-2 flex md:flex-col gap-1 overflow-x-auto shrink-0"></aside>
+        <aside id="admin-tabs" class="w-full md:w-52 border-b md:border-b-0 md:border-r border-stone-200 bg-stone-50 p-2.5 flex md:flex-col gap-1 overflow-x-auto shrink-0"></aside>
         <div id="admin-content" class="flex-1 overflow-y-auto p-5"></div>
       </div>
     </div>
   </div>
 
-  <!-- Floating WhatsApp Button -->
+  <!-- Floating WhatsApp -->
   <a
     id="whatsapp-fab"
     href="https://wa.me/923000000000"
     target="_blank"
     rel="noopener noreferrer"
     aria-label="Chat on WhatsApp"
-    class="fixed bottom-5 right-5 z-30 h-12 w-12 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg flex items-center justify-center text-xs font-bold"
+    class="fixed bottom-5 right-5 z-30 h-12 w-12 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl flex items-center justify-center text-xs font-extrabold"
   >
     WA
   </a>
