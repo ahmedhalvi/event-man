@@ -176,25 +176,28 @@
       const idx = Math.min(state.activeTierByEvent[p.eventKey] || 0, tiers.length - 1);
       const t = tiers[idx];
       return `
-        <article class="bg-white border border-stone-200 rounded-2xl p-6 flex flex-col justify-between gap-4">
-          <div>
+        <article class="bg-white border border-stone-200 rounded-2xl p-5 min-h-[380px] flex flex-col justify-between gap-5">
+          <div class="space-y-4">
             <div class="flex items-center justify-between gap-2">
-              <div>
-                <p class="text-[11px] uppercase tracking-[0.2em] text-[#8C6A23] font-bold">${esc(p.category || "Celebration")}</p>
-                <h3 class="font-editorial text-3xl font-bold text-[#121417]">${esc(p.eventName)}</h3>
-              </div>
+              <span class="text-[10px] uppercase tracking-[0.2em] text-[#8C6A23] font-bold">${esc(p.category || "Celebration")}</span>
               <div class="flex gap-1">
-                ${tiers.map((ti, i) => `<button type="button" onclick="window.__setCardTier('${esc(p.eventKey)}',${i})" class="w-8 h-8 rounded-lg text-xs font-extrabold ${i === idx ? "bg-[#121417] text-[#E5C98B]" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}">${ti.tier || i + 1}</button>`).join("")}
+                ${tiers.map((ti, i) => `<button type="button" onclick="window.__setCardTier('${esc(p.eventKey)}',${i})" class="w-7 h-7 rounded-lg text-xs font-extrabold ${i === idx ? "bg-[#121417] text-[#E5C98B]" : "bg-stone-100 text-stone-700 hover:bg-stone-200"}">${ti.tier || i + 1}</button>`).join("")}
               </div>
             </div>
-            <p class="text-xs text-stone-600 mt-3 min-h-[32px]">${esc(t.note || "")}</p>
-          </div>
-          <div class="pt-3 border-t border-stone-100 flex items-center justify-between gap-3">
             <div>
-              <div class="text-[11px] text-stone-500">${esc(t.title || `Tier ${idx + 1}`)} • ${Number(t.guests || 0)} Guests</div>
-              <div class="text-lg font-extrabold text-[#121417]">${money(t.price)}</div>
+              <h3 class="font-editorial text-3xl font-bold text-[#121417] leading-tight">${esc(p.eventName)}</h3>
+              <div class="mt-2 inline-block px-2.5 py-1 rounded-full bg-[#F7F4EE] border border-stone-200 text-[11px] font-semibold text-stone-700">
+                ${esc(t.title || `Tier ${idx + 1}`)} • ${Number(t.guests || 0)} Guests
+              </div>
             </div>
-            <button type="button" onclick="window.__useTierInBuilder('${esc(p.eventKey)}',${idx})" class="px-4 py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Select &amp; Negotiate</button>
+            <p class="text-xs text-stone-600 leading-relaxed min-h-[72px]">${esc(t.note || "")}</p>
+          </div>
+          <div class="pt-4 border-t border-stone-100 space-y-3">
+            <div>
+              <div class="text-[10px] uppercase tracking-[0.16em] text-stone-400 font-bold">Package Estimate</div>
+              <div class="text-xl font-extrabold text-[#121417]">${money(t.price)}</div>
+            </div>
+            <button type="button" onclick="window.__useTierInBuilder('${esc(p.eventKey)}',${idx})" class="w-full py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Select &amp; Negotiate</button>
           </div>
         </article>
       `;
