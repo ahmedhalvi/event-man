@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Admin Panel — Royal Setup Events</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-900">
+  <header class="bg-slate-950 text-white px-5 py-4 flex justify-between items-center">
+    <h1 class="font-bold">Admin Control Panel</h1>
+    <a href="index.html" class="text-sm text-amber-400 hover:underline">← Customer App</a>
+  </header>
+
+  <main class="max-w-6xl mx-auto p-5 space-y-6">
+    <section id="kpis" class="grid grid-cols-2 md:grid-cols-4 gap-3"></section>
+
+    <section class="bg-white p-4 rounded-xl border">
+      <h2 class="font-semibold mb-3">Orders & Status Workflow</h2>
+      <div id="admin-orders" class="space-y-2 text-sm"></div>
+    </section>
+
+    <section class="bg-white p-4 rounded-xl border space-y-3">
+      <h2 class="font-semibold">Add / Update Inventory Asset</h2>
+      <div class="grid grid-cols-1 md:grid-cols-5 gap-2">
+        <input id="inv-id" placeholder="Item ID (e.g. DEC-09)" class="border rounded px-3 py-2 text-sm" />
+        <input id="inv-cat" placeholder="Category" class="border rounded px-3 py-2 text-sm" />
+        <input id="inv-name" placeholder="Item Name" class="border rounded px-3 py-2 text-sm" />
+        <input id="inv-qty" type="number" placeholder="Total Qty" class="border rounded px-3 py-2 text-sm" />
+        <input id="inv-price" type="number" placeholder="Price (PKR)" class="border rounded px-3 py-2 text-sm" />
+      </div>
+      <button id="save-inv" class="bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-semibold">Save Asset</button>
+    </section>
+  </main>
+
+  <script type="module">
+    import { apiGet, apiPost } from './js/api.js';
+    const fmtPKR = n => 'PKR ' + Number(n || 0).toLocaleString('en-PK');
+
+    async function loadAdmin() {
+      const sum = await apiGet('getAdminSummary');
+      const d = sum.data;
+      document.getElementById('kpis').innerHTML = [
+        ['Total Orders', d.total_orders],
+        ['Pending Approvals', d.pending_orders],
+        ['Revenue', fmtPKR(d.revenue_pkr)],
+        ['Low Stock Alerts', d.low_stock_items]
+      ].map(([k, v]) => `<div class="bg-white p-4 rounded-xl border"><div class="text-xs text-slate-500">${k}</div><div class="text-xl font-bold mt-1">${v}</div></div>`).join('');
+
+      const orders = await apiGet('getOrders', { role: 'admin' });
+      document.getElementById('admin-orders').innerHTML = (orders.data || []).map(o => `
+        <div class="border rounded-lg p-3 flex flex-wrap justify-between items-center gap-2">
+          <div><b>${o.order_id}</b> • ${o.setup_type} • ${o.event_date} • ${fmtPKR(o.total_amount)}</div>
+          <div class="flex gap-2">
+            ${['Confirmed', 'Dispatched', 'Completed', 'Cancelled'].map(st =>
+              `<button onclick="window.setStatus('${o.order_id}','${st}')" class="px-2.5 py-1 border rounded text-xs hover:bg-slate-100">${st}</button>`
+            ).join('')}
+          </div>
+        </div>
+      `).join('') || '<p class="text-slate-500">No orders yet.</p>';
+    }
+
+    window.setStatus = async (order_id, status) => {
+      await apiPost({ action: 'updateOrderStatus', order_id, status });
+      loadAdmin();
+    };
+
+    document.getElementById('save-inv').onclick = async () => {
+      await apiPost({
+        action: 'upsertInventory',
+        item_id: document.getElementById('inv-id').value,
+        category: document.getElementById('inv-cat').value,
+        item_name: document.getElementById('inv-name').value,
+        total_qty: Number(document.getElementById('inv-qty').value || 0),
+        unit_price: Number(document.getElementById('inv-price').value || 0)
+      });
+      loadAdmin();
+    };
+
+    loadAdmin();
+  </script>
+</body>
+</html>

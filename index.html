@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Royal Setup Events — Booking & Catalog</title>
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <header class="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
+    <div>
+      <h1 class="text-lg font-bold">Royal Setup Events</h1>
+      <p class="text-xs text-slate-300">Décor • Sound & Lighting • Catering under One Brand</p>
+    </div>
+    <nav class="flex gap-3 text-sm">
+      <button id="tab-book" class="px-3 py-1.5 rounded bg-amber-500 text-slate-950 font-semibold">Book Setup</button>
+      <button id="tab-orders" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700">Order History</button>
+      <a href="admin.html" class="px-3 py-1.5 rounded border border-slate-600 hover:bg-slate-800">Admin Panel</a>
+    </nav>
+  </header>
+
+  <main class="max-w-6xl mx-auto p-5 space-y-6" id="view-book">
+    <!-- Step 1: 5 Setup Packages -->
+    <section>
+      <h2 class="text-base font-semibold mb-3">1. Choose Setup Option</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3" id="setup-cards"></div>
+    </section>
+
+    <!-- Step 2: Event Details & Catering -->
+    <section class="bg-white p-4 rounded-xl border shadow-sm grid grid-cols-1 md:grid-cols-4 gap-3">
+      <div>
+        <label class="text-xs text-slate-500">Event Date</label>
+        <input id="event-date" type="date" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label class="text-xs text-slate-500">Guest Count</label>
+        <input id="guest-count" type="number" min="0" value="150" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label class="text-xs text-slate-500">Catering Package (Brand Managed)</label>
+        <select id="catering-tier" class="w-full border rounded-lg px-3 py-2 text-sm"></select>
+      </div>
+      <div>
+        <label class="text-xs text-slate-500">Venue Address</label>
+        <input id="venue" type="text" placeholder="DHA Phase 6, Karachi" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      </div>
+    </section>
+
+    <!-- Step 3: Inventory Catalog + Cart Summary -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="lg:col-span-2 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-semibold">2. Select Décor, Sound & Electric Items</h2>
+          <select id="category-filter" class="border rounded-lg px-2.5 py-1.5 text-sm bg-white">
+            <option value="ALL">All Categories</option>
+            <option value="Event & Space Décor">Event & Space Décor</option>
+            <option value="Food & Table Décor">Food & Table Décor</option>
+            <option value="Electric">Electric</option>
+            <option value="Sound">Sound</option>
+          </select>
+        </div>
+        <div id="catalog-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+
+      <aside class="bg-white p-4 rounded-xl border shadow-sm h-fit space-y-3">
+        <h2 class="text-base font-semibold">Booking Summary (PKR)</h2>
+        <div id="cart-items" class="text-sm space-y-1.5 text-slate-700"></div>
+        <div class="border-t pt-2 text-sm flex justify-between">
+          <span>Bundle Discount</span>
+          <span id="discount-label" class="text-emerald-700 font-medium">0%</span>
+        </div>
+        <div class="text-base font-bold flex justify-between">
+          <span>Estimated Total</span>
+          <span id="total-pkr">PKR 0</span>
+        </div>
+        <input id="advance-paid" type="number" min="0" placeholder="Advance Payment (PKR)" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        <button id="submit-order" class="w-full bg-slate-900 text-white py-2.5 rounded-lg font-semibold hover:bg-slate-800">
+          Confirm Booking Request
+        </button>
+        <p id="order-feedback" class="text-xs text-emerald-700"></p>
+      </aside>
+    </section>
+  </main>
+
+  <main class="max-w-5xl mx-auto p-5 hidden" id="view-orders">
+    <h2 class="text-base font-semibold mb-3">My Order History</h2>
+    <div id="orders-list" class="space-y-2"></div>
+  </main>
+
+  <script type="module">
+    import { apiGet, apiPost } from './js/api.js';
+
+    const SETUPS = [
+      { id: 'DECORATOR_ONLY', title: '1. Decorator Only', desc: 'Stage, Chandani, Kanaat, Tambo, Crockery & Chamchay' },
+      { id: 'CATERER_ONLY', title: '2. Caterer Only', desc: 'Brand-managed catering & serving setup' },
+      { id: 'SOUND_LIGHT_ONLY', title: '3. Sound & Lighting', desc: 'Lights, LED strips, generator & sound rig' },
+      { id: 'ALL_IN_ONE', title: '4. All-in-One', desc: 'Full setup + 15% bundle discount' },
+      { id: 'CUSTOM', title: '5. Custom Setup', desc: 'Pick exact items + optional catering' }
+    ];
+
+    let selectedSetup = 'ALL_IN_ONE';
+    let catalog = { items: [], catering_tiers: [], bundle_discount_pct: 15 };
+    const cart = {}; // item_id -> qty
+
+    const fmtPKR = n => 'PKR ' + Number(n || 0).toLocaleString('en-PK');
+
+    function renderSetups() {
+      const wrap = document.getElementById('setup-cards');
+      wrap.innerHTML = SETUPS.map(s => `
+        <button data-setup="${s.id}" class="setup-btn text-left p-3 rounded-xl border transition ${
+          selectedSetup === s.id ? 'border-amber-500 bg-amber-50 ring-2 ring-amber-300' : 'bg-white hover:border-slate-400'
+        }">
+          <div class="font-semibold text-sm">${s.title}</div>
+          <div class="text-xs text-slate-600 mt-1">${s.desc}</div>
+        </button>
+      `).join('');
+      wrap.querySelectorAll('.setup-btn').forEach(btn => {
+        btn.onclick = () => { selectedSetup = btn.dataset.setup; renderSetups(); renderCatalog(); renderSummary(); };
+      });
+    }
+
+    function isItemAllowed(category) {
+      if (selectedSetup === 'ALL_IN_ONE' || selectedSetup === 'CUSTOM') return true;
+      if (selectedSetup === 'DECORATOR_ONLY') return ['Event & Space Décor', 'Food & Table Décor'].includes(category);
+      if (selectedSetup === 'SOUND_LIGHT_ONLY') return ['Electric', 'Sound'].includes(category);
+      if (selectedSetup === 'CATERER_ONLY') return false;
+      return true;
+    }
+
+    function renderCatalog() {
+      const filterCat = document.getElementById('category-filter').value;
+      const list = document.getElementById('catalog-list');
+      const items = catalog.items.filter(i =>
+        (filterCat === 'ALL' || i.category === filterCat) && isItemAllowed(i.category)
+      );
+      list.innerHTML = items.map(i => `
+        <div class="bg-white p-3.5 rounded-xl border flex flex-col justify-between gap-2">
+          <div>
+            <div class="text-[11px] uppercase tracking-wide text-slate-400">${i.category}</div>
+            <div class="font-semibold text-sm">${i.item_name}</div>
+            <div class="text-xs text-slate-600">${fmtPKR(i.unit_price)} • Avail: ${i.available_for_date}</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="window.adjQty('${i.item_id}', -1)" class="px-2.5 py-1 border rounded">-</button>
+            <span class="text-sm font-medium w-6 text-center">${cart[i.item_id] || 0}</span>
+            <button onclick="window.adjQty('${i.item_id}', 1)" class="px-2.5 py-1 border rounded">+</button>
+          </div>
+        </div>
+      `).join('') || '<p class="text-sm text-slate-500">No rental items required for this package.</p>';
+    }
+
+    window.adjQty = (id, delta) => {
+      const item = catalog.items.find(x => x.item_id === id);
+      const next = Math.max(0, Math.min(item.available_for_date, (cart[id] || 0) + delta));
+      if (next === 0) delete cart[id]; else cart[id] = next;
+      renderCatalog();
+      renderSummary();
+    };
+
+    function renderSummary() {
+      const guests = Number(document.getElementById('guest-count').value || 0);
+      const tierId = document.getElementById('catering-tier').value;
+      const tier = catalog.catering_tiers.find(t => t.package_id === tierId) || catalog.catering_tiers[0];
+      const includeCatering = ['CATERER_ONLY', 'ALL_IN_ONE'].includes(selectedSetup);
+
+      let subtotal = 0;
+      const lines = Object.entries(cart).map(([id, qty]) => {
+        const it = catalog.items.find(x => x.item_id === id);
+        const line = it.unit_price * qty;
+        subtotal += line;
+        return `<div class="flex justify-between"><span>${it.item_name} × ${qty}</span><span>${fmtPKR(line)}</span></div>`;
+      });
+
+      if (includeCatering && tier) {
+        const catCost = guests * tier.cost_per_head_pkr;
+        subtotal += catCost;
+        lines.push(`<div class="flex justify-between"><span>Catering (${guests} guests)</span><span>${fmtPKR(catCost)}</span></div>`);
+      }
+
+      const discountPct = selectedSetup === 'ALL_IN_ONE' ? catalog.bundle_discount_pct : 0;
+      const total = Math.round(subtotal * (1 - discountPct / 100));
+
+      document.getElementById('cart-items').innerHTML = lines.join('') || '<div class="text-slate-400">No items selected yet</div>';
+      document.getElementById('discount-label').textContent = `${discountPct}%`;
+      document.getElementById('total-pkr').textContent = fmtPKR(total);
+    }
+
+    document.getElementById('submit-order').onclick = async () => {
+      const payload = {
+        action: 'createOrder',
+        user_id: 'USR-DEMO',
+        setup_type: selectedSetup,
+        event_date: document.getElementById('event-date').value || '2026-05-10',
+        event_time: '19:00',
+        venue_address: document.getElementById('venue').value || 'Karachi',
+        guest_count: Number(document.getElementById('guest-count').value || 0),
+        catering_package_id: document.getElementById('catering-tier').value,
+        advance_paid: Number(document.getElementById('advance-paid').value || 0),
+        items: Object.entries(cart).map(([item_id, qty_booked]) => {
+          const it = catalog.items.find(x => x.item_id === item_id);
+          return { item_id, qty_booked, unit_price: it.unit_price };
+        })
+      };
+      const res = await apiPost(payload);
+      if (res.ok) {
+        document.getElementById('order-feedback').textContent =
+          `Booked ${res.data.order_id} • Total: ${fmtPKR(res.data.total_amount)} • Status: ${res.data.status}`;
+      }
+    };
+
+    document.getElementById('tab-book').onclick = () => {
+      document.getElementById('view-book').classList.remove('hidden');
+      document.getElementById('view-orders').classList.add('hidden');
+    };
+    document.getElementById('tab-orders').onclick = async () => {
+      document.getElementById('view-book').classList.add('hidden');
+      document.getElementById('view-orders').classList.remove('hidden');
+      const res = await apiGet('getOrders', { userId: 'USR-DEMO', role: 'customer' });
+      document.getElementById('orders-list').innerHTML = (res.data || []).map(o => `
+        <div class="bg-white p-3.5 rounded-xl border flex justify-between items-center text-sm">
+          <div><b>${o.order_id}</b> • ${o.setup_type} • ${o.event_date}</div>
+          <div class="font-semibold">${fmtPKR(o.total_amount)} <span class="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-900">${o.status}</span></div>
+        </div>
+      `).join('') || '<p class="text-sm text-slate-500">No orders yet.</p>';
+    };
+
+    document.getElementById('category-filter').onchange = renderCatalog;
+    document.getElementById('guest-count').oninput = renderSummary;
+    document.getElementById('catering-tier').onchange = renderSummary;
+
+    (async () => {
+      const res = await apiGet('getCatalog');
+      catalog = res.data;
+      document.getElementById('catering-tier').innerHTML = catalog.catering_tiers
+        .map(t => `<option value="${t.package_id}">${t.label} (${fmtPKR(t.cost_per_head_pkr)}/head)</option>`).join('');
+      renderSetups();
+      renderCatalog();
+      renderSummary();
+    })();
+  </script>
+</body>
+</html>
