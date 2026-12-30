@@ -3,8 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Halvi Events &amp; Gatherings — Event Packages &amp; Rental Assets</title>
-  <meta name="description" content="Event packages, flexible editable tier pricing, and reusable rental assets across Karachi South." />
+  <title>Halvi Events &amp; Gatherings — Event Production &amp; Asset OS</title>
+  <meta name="description" content="Architectural staging, curated event productions, and live yard inventory for tables, chairs, desks, and lighting." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="./config.js"></script>
@@ -12,300 +16,271 @@
 
   <style>
     :root {
-      --cream: #faf7f2;
-      --forest: #0f2f24;
-      --forest-mid: #164232;
-      --gold: #d4a853;
+      --sand: #F7F4EE;
+      --ink: #121417;
+      --brass: #C8A252;
     }
-    html, body { overflow-x: hidden; background: var(--cream); color: #1c1917; }
-    .hero-bg {
+    html, body {
+      overflow-x: hidden;
+      background: var(--sand);
+      color: var(--ink);
+      font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    }
+    .font-editorial {
+      font-family: "Cormorant Garamond", Georgia, serif;
+    }
+    .stage-hero {
       background:
-        radial-gradient(circle at 18% 20%, rgba(212, 168, 83, 0.22), transparent 42%),
-        radial-gradient(circle at 85% 75%, rgba(16, 185, 129, 0.18), transparent 48%),
-        linear-gradient(135deg, #091d16 0%, #0f2f24 52%, #1c1917 100%);
+        linear-gradient(115deg, rgba(18, 20, 23, 0.94) 0%, rgba(18, 20, 23, 0.78) 55%, rgba(18, 20, 23, 0.92) 100%),
+        radial-gradient(circle at 80% 25%, rgba(200, 162, 82, 0.24), transparent 45%);
     }
-    .glass-tile {
-      background: rgba(255, 255, 255, 0.11);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-    }
-    .category-scroll-wrap { position: relative; }
-    .category-scroll-wrap::after {
-      content: "";
-      position: absolute;
-      top: 0;
-      right: 0;
-      width: 40px;
-      height: 100%;
-      pointer-events: none;
-      background: linear-gradient(to right, rgba(250, 247, 242, 0), rgba(250, 247, 242, 0.96));
+    .brass-rule {
+      border-color: rgba(200, 162, 82, 0.35);
     }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- Sticky Top Bar -->
-  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-stone-200">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-      <a href="#top" class="flex items-center gap-2.5 shrink-0">
-        <div class="h-10 w-10 rounded-xl bg-[#0f2f24] text-[#f3d58d] font-extrabold flex items-center justify-center text-sm border border-[#d4a853]/40">
-          HE
-        </div>
-        <div class="leading-tight">
-          <div id="brand-name" class="font-bold text-stone-900 text-sm sm:text-base">Halvi Events &amp; Gatherings</div>
-          <div class="text-[10px] tracking-wider uppercase text-stone-500">Events &amp; Asset Rentals</div>
-        </div>
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-40 bg-[#F7F4EE]/95 backdrop-blur border-b border-stone-300/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="#top" class="flex items-baseline gap-2.5 shrink-0">
+        <span id="brand-name" class="font-editorial text-2xl font-bold tracking-tight text-[#121417]">
+          Halvi Events &amp; Gatherings
+        </span>
+        <span class="hidden xl:inline-block text-[10px] uppercase tracking-[0.22em] text-stone-500">
+          Production OS
+        </span>
       </a>
 
-      <nav class="hidden lg:flex items-center gap-6 text-sm font-medium text-stone-600">
-        <a href="#packages" class="hover:text-[#0f2f24] transition">Packages</a>
-        <a href="#assets-showcase" class="hover:text-[#0f2f24] transition">Assets</a>
-        <a href="#reviews" class="hover:text-[#0f2f24] transition">Reviews</a>
-        <a href="#areas" class="hover:text-[#0f2f24] transition">Areas</a>
+      <nav class="hidden md:flex items-center gap-7 text-xs uppercase tracking-[0.16em] font-semibold text-stone-600">
+        <a href="#productions" class="hover:text-[#121417] transition">Productions</a>
+        <a href="#asset-yard" class="hover:text-[#121417] transition">Asset Yard</a>
+        <a href="#testimonials" class="hover:text-[#121417] transition">Clients</a>
+        <a href="#zones" class="hover:text-[#121417] transition">Zones</a>
       </nav>
-
-      <div class="hidden sm:flex items-center bg-stone-100 border border-stone-200 rounded-full px-3.5 py-1.5 w-56 xl:w-64">
-        <input
-          id="global-search"
-          type="search"
-          placeholder="Search packages, tables, chairs..."
-          class="bg-transparent text-xs text-stone-800 placeholder-stone-400 focus:outline-none w-full"
-        />
-      </div>
 
       <div class="flex items-center gap-2 shrink-0">
         <button
           id="auth-btn"
           type="button"
           onclick="openAuthModal()"
-          class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium border border-stone-300 text-stone-800 hover:bg-stone-100 whitespace-nowrap"
+          class="px-3.5 py-2 rounded-full text-xs font-semibold border border-stone-400 text-[#121417] hover:bg-stone-200/70 whitespace-nowrap"
         >
-          Login / Account
+          Client Login
         </button>
         <button
           id="admin-btn"
           type="button"
           onclick="openAdminModal()"
-          class="hidden px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-stone-900 text-white hover:bg-stone-800 whitespace-nowrap"
+          class="hidden px-3.5 py-2 rounded-full text-xs font-semibold bg-[#C8A252] text-[#121417] hover:bg-[#d6b368] whitespace-nowrap"
         >
-          Admin
+          Operations
         </button>
         <button
-          id="cart-btn"
+          id="runsheet-btn"
           type="button"
-          onclick="openCartDrawer()"
-          class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-[#0f2f24] text-white hover:bg-[#164232] whitespace-nowrap flex items-center gap-1.5"
+          onclick="openRunSheetDrawer()"
+          class="px-4 py-2 rounded-full text-xs font-semibold bg-[#121417] text-[#F7F4EE] hover:bg-stone-800 whitespace-nowrap flex items-center gap-2"
         >
-          <span>Booking</span>
-          <span id="cart-count" class="bg-[#d4a853] text-stone-950 px-1.5 py-0.5 rounded-full text-[11px] font-bold">0</span>
+          <span>Run Sheet</span>
+          <span id="runsheet-count" class="px-1.5 py-0.5 rounded-full bg-[#C8A252] text-[#121417] text-[10px] font-extrabold">0</span>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Editorial Hero (AR Products parity) -->
-  <section id="top" class="hero-bg text-white border-b border-stone-800">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+  <!-- Asymmetric Editorial Hero -->
+  <section id="top" class="stage-hero text-[#F7F4EE] border-b brass-rule">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-end">
       <div class="lg:col-span-7">
-        <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-medium bg-white/10 border border-[#d4a853]/40 text-[#f3d58d] mb-5">
-          <span class="h-2 w-2 rounded-full bg-[#d4a853]"></span>
-          Karachi South • Flexible Tier Pricing &amp; Verified Assets
-        </div>
-        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1]">
-          Curated <span class="text-[#e5be6b]">Events, Stages</span> &amp; Rental Assets
+        <p class="text-[11px] uppercase tracking-[0.28em] text-[#C8A252] font-semibold mb-4">
+          Karachi South • Architectural Staging &amp; Yard Dispatch
+        </p>
+        <h1 class="font-editorial text-5xl sm:text-6xl lg:text-7xl font-bold leading-[0.98] tracking-tight">
+          Events staged with <span class="italic text-[#E5C98B]">precision</span>, not guesswork.
         </h1>
-        <p class="mt-4 text-stone-200/90 text-sm sm:text-base max-w-xl leading-relaxed">
-          Transparent package tiers with multi-event bundle savings, paired with live inventory for tables, chairs, desks, and lighting.
+        <p class="mt-5 text-stone-300 text-sm sm:text-base max-w-xl leading-relaxed">
+          Curated production packages with editable guest tiers and bundle savings, backed by real-time yard counts for tables, chairs, desks, and lighting.
         </p>
 
-        <div class="mt-6 flex flex-wrap items-center gap-3">
-          <a href="#packages" class="px-6 py-3 rounded-full bg-[#d4a853] hover:bg-[#e5be6b] text-stone-950 font-bold text-sm transition">
-            Explore Packages →
+        <div class="mt-7 flex flex-wrap items-center gap-3">
+          <a href="#productions" class="px-6 py-3 rounded-full bg-[#C8A252] text-[#121417] text-xs font-bold uppercase tracking-[0.14em] hover:bg-[#d6b368] transition">
+            View Productions
           </a>
-          <a href="#assets-showcase" class="px-5 py-3 rounded-full glass-tile hover:bg-white/20 text-white font-semibold text-sm transition">
-            Asset Inventory
+          <a href="#asset-yard" class="px-6 py-3 rounded-full border border-stone-500 text-[#F7F4EE] text-xs font-semibold uppercase tracking-[0.14em] hover:border-[#C8A252] transition">
+            Inspect Asset Yard
           </a>
-        </div>
-
-        <div class="mt-8 grid grid-cols-3 gap-4 max-w-md pt-4 border-t border-white/15">
-          <div>
-            <div class="text-xl sm:text-2xl font-extrabold text-[#f3d58d]">Tiered</div>
-            <div class="text-[11px] text-stone-300">Editable Rates</div>
-          </div>
-          <div>
-            <div class="text-xl sm:text-2xl font-extrabold text-[#f3d58d]">Live</div>
-            <div class="text-[11px] text-stone-300">Stock &amp; Damage</div>
-          </div>
-          <div>
-            <div class="text-xl sm:text-2xl font-extrabold text-[#f3d58d]">Zone</div>
-            <div class="text-[11px] text-stone-300">Area Surcharges</div>
-          </div>
         </div>
       </div>
 
-      <!-- Right 4 Glass Category Tiles -->
-      <div class="lg:col-span-5 grid grid-cols-2 gap-3.5">
-        <a href="#packages" onclick="window.__selectPkgCat && window.__selectPkgCat('Weddings & Dawat')" class="glass-tile rounded-2xl p-4 hover:bg-white/20 transition relative">
-          <span class="absolute top-3 right-3 h-6 min-w-6 px-1.5 rounded-full bg-[#d4a853] text-stone-950 text-[11px] font-extrabold flex items-center justify-center">01</span>
-          <div class="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center text-lg mb-3">✨</div>
-          <div class="font-bold text-sm text-white">Weddings &amp; Dawat</div>
-          <div class="text-[11px] text-stone-300 mt-0.5">Stage, seating &amp; decor tiers</div>
-        </a>
+      <!-- Right Director's Telemetry Frame -->
+      <div class="lg:col-span-5 bg-white/[0.04] border brass-rule rounded-2xl p-6 space-y-5">
+        <div class="flex items-center justify-between border-b border-white/10 pb-3">
+          <span class="text-[11px] uppercase tracking-[0.2em] text-[#C8A252]">Live Yard Snapshot</span>
+          <span id="hero-date-badge" class="text-xs text-stone-300">All Dates</span>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <div id="kpi-packages" class="font-editorial text-3xl font-bold text-white">0</div>
+            <div class="text-[11px] text-stone-400">Packages</div>
+          </div>
+          <div>
+            <div id="kpi-assets-avail" class="font-editorial text-3xl font-bold text-[#E5C98B]">0</div>
+            <div class="text-[11px] text-stone-400">Units Ready</div>
+          </div>
+          <div>
+            <div id="kpi-assets-dmg" class="font-editorial text-3xl font-bold text-rose-300">0</div>
+            <div class="text-[11px] text-stone-400">In Repair</div>
+          </div>
+        </div>
 
-        <a href="#packages" onclick="window.__selectPkgCat && window.__selectPkgCat('Corporate')" class="glass-tile rounded-2xl p-4 hover:bg-white/20 transition relative">
-          <span class="absolute top-3 right-3 h-6 min-w-6 px-1.5 rounded-full bg-[#d4a853] text-stone-950 text-[11px] font-extrabold flex items-center justify-center">02</span>
-          <div class="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center text-lg mb-3">🏛️</div>
-          <div class="font-bold text-sm text-white">Corporate</div>
-          <div class="text-[11px] text-stone-300 mt-0.5">Desks, podium &amp; AV layouts</div>
-        </a>
-
-        <a href="#assets-showcase" onclick="window.__selectAssetCat && window.__selectAssetCat('Tables')" class="glass-tile rounded-2xl p-4 hover:bg-white/20 transition relative">
-          <span class="absolute top-3 right-3 h-6 min-w-6 px-1.5 rounded-full bg-[#d4a853] text-stone-950 text-[11px] font-extrabold flex items-center justify-center">03</span>
-          <div class="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center text-lg mb-3">🪑</div>
-          <div class="font-bold text-sm text-white">Tables &amp; Chairs</div>
-          <div class="text-[11px] text-stone-300 mt-0.5">Banquet, Chiavari &amp; desks</div>
-        </a>
-
-        <a href="#assets-showcase" onclick="window.__selectAssetCat && window.__selectAssetCat('Lighting')" class="glass-tile rounded-2xl p-4 hover:bg-white/20 transition relative">
-          <span class="absolute top-3 right-3 h-6 min-w-6 px-1.5 rounded-full bg-[#d4a853] text-stone-950 text-[11px] font-extrabold flex items-center justify-center">04</span>
-          <div class="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center text-lg mb-3">💡</div>
-          <div class="font-bold text-sm text-white">Lighting &amp; Props</div>
-          <div class="text-[11px] text-stone-300 mt-0.5">Warm strings &amp; uplights</div>
-        </a>
+        <!-- Date & Zone Availability Check -->
+        <div class="pt-2 space-y-2.5">
+          <label class="block text-[11px] uppercase tracking-[0.16em] text-stone-300">Check Date Availability</label>
+          <div class="flex gap-2">
+            <input id="availability-date" type="date" class="flex-1 px-3.5 py-2 rounded-xl bg-[#121417] border border-stone-700 text-xs text-white" />
+            <button type="button" onclick="window.__checkAvailability()" class="px-4 py-2 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-bold">
+              Check
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- Main Content -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-12 space-y-16">
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-14 space-y-20">
 
-    <!-- Packages -->
-    <section id="packages">
-      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+    <!-- Signature Productions -->
+    <section id="productions">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-stone-300">
         <div>
-          <div class="text-[11px] font-bold uppercase tracking-widest text-[#9a6b1d]">Our Offerings</div>
-          <h2 class="text-2xl sm:text-3xl font-extrabold text-stone-900 mt-0.5">Event Packages</h2>
+          <p class="text-[11px] uppercase tracking-[0.22em] text-[#8C6A23] font-bold">Curated Tiers</p>
+          <h2 class="font-editorial text-4xl font-bold text-[#121417] mt-1">Event Productions</h2>
         </div>
-        <div class="category-scroll-wrap overflow-x-auto pb-1">
-          <div id="category-tabs" class="flex items-center gap-2 whitespace-nowrap pr-10"></div>
-        </div>
+        <div id="production-filters" class="flex flex-wrap gap-2"></div>
       </div>
-      <div id="packages-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+      <div id="productions-grid" class="mt-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
     </section>
 
-    <!-- Rental Assets -->
-    <section id="assets-showcase">
-      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+    <!-- Asset Yard -->
+    <section id="asset-yard">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-stone-300">
         <div>
-          <div class="text-[11px] font-bold uppercase tracking-widest text-[#9a6b1d]">Yard &amp; Warehouse</div>
-          <h2 class="text-2xl sm:text-3xl font-extrabold text-stone-900 mt-0.5">Rental Assets &amp; Inventory</h2>
+          <p class="text-[11px] uppercase tracking-[0.22em] text-[#8C6A23] font-bold">Tables • Chairs • Desks • Lighting</p>
+          <h2 class="font-editorial text-4xl font-bold text-[#121417] mt-1">Asset Yard Inventory</h2>
         </div>
-        <div id="asset-category-filters" class="flex flex-wrap gap-2"></div>
+        <div id="yard-filters" class="flex flex-wrap gap-2"></div>
       </div>
-      <div id="assets-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
+      <div id="yard-grid" class="mt-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
     </section>
 
-    <!-- Reviews (2x2 Slider + Sticky Form) -->
-    <section id="reviews" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <div class="lg:col-span-8 bg-white border border-stone-200 rounded-3xl p-6 shadow-sm">
-        <div class="flex items-center justify-between mb-5">
+    <!-- Client Testimonials + Brief -->
+    <section id="testimonials" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div class="lg:col-span-8 bg-white border border-stone-200 rounded-2xl p-7">
+        <div class="flex items-center justify-between mb-6">
           <div>
-            <div class="text-[11px] font-bold uppercase tracking-widest text-[#9a6b1d]">Client Feedback</div>
-            <h2 class="text-xl sm:text-2xl font-extrabold text-stone-900">Recent Reviews</h2>
+            <p class="text-[11px] uppercase tracking-[0.22em] text-[#8C6A23] font-bold">Verified Feedback</p>
+            <h2 class="font-editorial text-3xl font-bold text-[#121417]">Client Chronicles</h2>
           </div>
           <div class="flex items-center gap-2">
-            <button id="reviews-prev" type="button" class="h-9 w-9 rounded-full border border-stone-300 hover:bg-stone-100 font-bold text-sm">&lt;</button>
-            <span id="reviews-page-label" class="text-xs font-semibold text-stone-600 px-1">1 / 1</span>
-            <button id="reviews-next" type="button" class="h-9 w-9 rounded-full border border-stone-300 hover:bg-stone-100 font-bold text-sm">&gt;</button>
+            <button id="rev-prev" type="button" class="h-9 w-9 rounded-full border border-stone-300 hover:bg-stone-100 text-sm font-bold">&lt;</button>
+            <span id="rev-page" class="text-xs font-semibold text-stone-600 px-1">1 / 1</span>
+            <button id="rev-next" type="button" class="h-9 w-9 rounded-full border border-stone-300 hover:bg-stone-100 text-sm font-bold">&gt;</button>
           </div>
         </div>
         <div id="reviews-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
       </div>
 
-      <form id="review-form" class="lg:col-span-4 lg:sticky lg:top-24 bg-white border border-stone-200 rounded-3xl p-6 shadow-sm space-y-3">
-        <h3 class="text-lg font-extrabold text-stone-900">Write a Review</h3>
-        <input name="name" type="text" required placeholder="Your name" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm" />
-        <select name="rating" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm bg-white">
-          <option value="5">5 — Excellent</option>
-          <option value="4">4 — Very Good</option>
-          <option value="3">3 — Good</option>
-          <option value="2">2 — Fair</option>
-          <option value="1">1 — Poor</option>
+      <form id="review-form" class="lg:col-span-4 lg:sticky lg:top-24 bg-[#121417] text-[#F7F4EE] rounded-2xl p-7 space-y-3.5">
+        <p class="text-[11px] uppercase tracking-[0.2em] text-[#C8A252]">Post Dispatch Note</p>
+        <h3 class="font-editorial text-3xl font-bold">Share Experience</h3>
+        <input name="clientName" required placeholder="Your name or organization" class="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-sm placeholder-stone-400" />
+        <input name="eventType" placeholder="Event type (e.g. Reception, Summit)" class="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-sm placeholder-stone-400" />
+        <select name="rating" class="w-full px-3.5 py-2.5 rounded-xl bg-[#1c2026] border border-white/15 text-sm">
+          <option value="5">5 — Exceptional</option>
+          <option value="4">4 — Strong</option>
+          <option value="3">3 — Satisfactory</option>
+          <option value="2">2 — Needs Work</option>
         </select>
-        <textarea name="comment" rows="3" required placeholder="How was the setup and asset quality?" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 text-sm"></textarea>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0f2f24] hover:bg-[#164232] text-white font-semibold text-sm">
+        <textarea name="quote" rows="3" required placeholder="Staging quality, punctuality, asset condition..." class="w-full px-3.5 py-2.5 rounded-xl bg-white/10 border border-white/15 text-sm placeholder-stone-400"></textarea>
+        <button type="submit" class="w-full py-3 rounded-xl bg-[#C8A252] text-[#121417] font-bold text-xs uppercase tracking-[0.14em] hover:bg-[#d6b368]">
           Submit Review
         </button>
       </form>
     </section>
 
-    <!-- Areas Covered -->
-    <section id="areas" class="bg-white border border-stone-200 rounded-3xl p-6 shadow-sm">
-      <div class="text-[11px] font-bold uppercase tracking-widest text-[#9a6b1d]">Service Zones</div>
-      <h2 class="text-xl font-extrabold text-stone-900 mt-0.5">Areas Covered</h2>
-      <p class="text-sm text-stone-500 mt-1">Core Karachi South zones plus configurable travel surcharges for outskirts.</p>
-      <div id="areas-list" class="mt-4 flex flex-wrap gap-2"></div>
+    <!-- Service Zones -->
+    <section id="zones" class="bg-white border border-stone-200 rounded-2xl p-7">
+      <p class="text-[11px] uppercase tracking-[0.22em] text-[#8C6A23] font-bold">Dispatch Radius</p>
+      <h2 class="font-editorial text-3xl font-bold text-[#121417] mt-1">Areas Covered</h2>
+      <p class="text-sm text-stone-500 mt-1">Core Karachi South zones at standard rate; outskirts apply configurable zone fee.</p>
+      <div id="zones-list" class="mt-4 flex flex-wrap gap-2"></div>
     </section>
   </main>
 
   <!-- Footer -->
-  <footer class="bg-[#091d16] text-stone-300 py-8 mt-10">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm">
-      <div id="footer-brand" class="font-semibold text-white">Halvi Events &amp; Gatherings</div>
-      <div class="text-stone-400 text-xs">Google Sheets + Drive backend • Migration-ready adapter</div>
+  <footer class="bg-[#121417] text-stone-400 py-8 border-t brass-rule">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+      <div id="footer-brand" class="font-editorial text-xl text-[#F7F4EE]">Halvi Events &amp; Gatherings</div>
+      <div>GitHub Pages • Apps Script • Google Sheets • Google Drive</div>
     </div>
   </footer>
 
-  <!-- Booking Drawer -->
-  <aside id="cart-drawer" class="fixed inset-0 z-50 hidden bg-stone-950/55 justify-end">
-    <div class="w-full max-w-md bg-white h-full flex flex-col shadow-2xl">
-      <div class="p-4 border-b border-stone-200 flex items-center justify-between bg-[#0f2f24] text-white">
-        <h3 class="font-bold text-base">Booking &amp; Asset List</h3>
-        <button type="button" onclick="closeCartDrawer()" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">Close</button>
+  <!-- Run Sheet / Booking Drawer -->
+  <aside id="runsheet-drawer" class="fixed inset-0 z-50 hidden bg-black/60 justify-end">
+    <div class="w-full max-w-md bg-[#F7F4EE] h-full flex flex-col shadow-2xl">
+      <div class="px-5 py-4 bg-[#121417] text-white flex items-center justify-between">
+        <div>
+          <h3 class="font-editorial text-2xl font-bold">Event Run Sheet</h3>
+          <p class="text-[11px] text-stone-400">Packages &amp; yard assets reserved for brief</p>
+        </div>
+        <button type="button" onclick="closeRunSheetDrawer()" class="px-3 py-1.5 rounded-lg bg-white/10 text-xs">Close</button>
       </div>
-      <div id="cart-body" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
-      <div id="cart-footer" class="p-4 border-t border-stone-200 space-y-2 bg-stone-50"></div>
+      <div id="runsheet-body" class="flex-1 overflow-y-auto p-5 space-y-3"></div>
+      <div id="runsheet-footer" class="p-5 bg-white border-t border-stone-200 space-y-2.5"></div>
     </div>
   </aside>
 
-  <!-- Auth / Account Modal -->
-  <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-stone-950/60 items-center justify-center p-4">
-    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-      <div class="p-4 border-b border-stone-200 flex items-center justify-between bg-[#0f2f24] text-white">
-        <h3 class="font-bold text-base">Account &amp; Bookings</h3>
+  <!-- Auth / Client Portal Modal -->
+  <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-black/65 items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[#F7F4EE] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 bg-[#121417] text-white flex items-center justify-between">
+        <h3 class="font-editorial text-2xl font-bold">Client &amp; Staff Access</h3>
         <button type="button" onclick="closeAuthModal()" class="px-3 py-1 rounded-lg bg-white/10 text-xs">Close</button>
       </div>
-      <div id="auth-modal-body" class="p-5 overflow-y-auto flex-1"></div>
+      <div id="auth-body" class="p-5 overflow-y-auto flex-1"></div>
     </div>
   </div>
 
-  <!-- Admin / SuperUser Modal -->
-  <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-stone-950/65 items-center justify-center p-4">
-    <div class="w-full max-w-6xl h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-      <div class="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between bg-[#091d16] text-white">
+  <!-- Operations Console (Admin & SuperUser) -->
+  <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-black/75 items-center justify-center p-4">
+    <div class="w-full max-w-6xl h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-5 py-3.5 bg-[#121417] text-white flex items-center justify-between">
         <div class="flex items-center gap-3">
-          <h3 class="font-bold text-base sm:text-lg">Admin &amp; SuperUser Console</h3>
-          <span id="admin-role-badge" class="text-xs px-2.5 py-0.5 rounded-full bg-[#d4a853]/20 text-[#f3d58d]"></span>
+          <h3 class="font-editorial text-2xl font-bold">Operations Console</h3>
+          <span id="admin-role-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-[#C8A252]/20 text-[#E5C98B] font-semibold"></span>
         </div>
-        <button type="button" onclick="closeAdminModal()" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-sm">Close</button>
+        <button type="button" onclick="closeAdminModal()" class="px-3 py-1.5 rounded-lg bg-white/10 text-xs">Close</button>
       </div>
       <div class="flex flex-1 min-h-0 flex-col md:flex-row">
-        <aside id="admin-tabs" class="w-full md:w-52 border-b md:border-b-0 md:border-r border-stone-200 bg-stone-50 p-2.5 flex md:flex-col gap-1 overflow-x-auto shrink-0"></aside>
-        <div id="admin-content" class="flex-1 overflow-y-auto p-5"></div>
+        <aside id="admin-tabs" class="w-full md:w-52 bg-stone-100 border-b md:border-b-0 md:border-r border-stone-200 p-2.5 flex md:flex-col gap-1 overflow-x-auto shrink-0"></aside>
+        <div id="admin-content" class="flex-1 overflow-y-auto p-6"></div>
       </div>
     </div>
   </div>
 
-  <!-- Floating WhatsApp -->
+  <!-- WhatsApp Concierge -->
   <a
     id="whatsapp-fab"
     href="https://wa.me/923000000000"
     target="_blank"
     rel="noopener noreferrer"
-    aria-label="Chat on WhatsApp"
-    class="fixed bottom-5 right-5 z-30 h-12 w-12 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl flex items-center justify-center text-xs font-extrabold"
+    aria-label="WhatsApp Concierge"
+    class="fixed bottom-5 right-5 z-30 h-12 px-4 rounded-full bg-[#121417] text-[#E5C98B] border border-[#C8A252]/50 shadow-xl flex items-center justify-center text-xs font-bold tracking-wider"
   >
-    WA
+    Concierge
   </a>
 
   <script src="./app.js"></script>
