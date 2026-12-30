@@ -69,6 +69,8 @@
     customOpen: false,
     cfgStep: 1,
     eventTypes: [],
+    editingEventId: null,
+    hiddenBuiltInEvents: [],
     assets: DEFAULT_ASSETS.slice(),
     editingAssetId: null,
     bookings: [],
@@ -108,14 +110,13 @@
   const isSuperUser = () => state.user && state.user.role === "superuser";
 
   function saveSession() {
-    try { sessionStorage.setItem(cfg().sessionStorageKey || "halvi_events_os_session_v5", JSON.stringify({ user: state.user })); } catch (_) {}
+    try { sessionStorage.setItem(cfg().sessionStorageKey || "halvi_events_os_session_v6", JSON.stringify({ user: state.user })); } catch (_) {}
   }
   function loadSession() {
-    try { const raw = sessionStorage.getItem(cfg().sessionStorageKey || "halvi_events_os_session_v5"); if (raw) state.user = JSON.parse(raw).user || null; } catch (_) {}
+    try { const raw = sessionStorage.getItem(cfg().sessionStorageKey || "halvi_events_os_session_v6"); if (raw) state.user = JSON.parse(raw).user || null; } catch (_) {}
   }
 
   function normalizeAsset(a, idx = 0) {
-    // Guard against legacy 10-column sheet shift where rentalRate/totalQty might be misaligned
     const totalQty = num(a.totalQty, 0);
     const damagedQty = num(a.damagedQty, 0);
     const rentalRate = num(a.rentalRate, 0);
@@ -141,7 +142,10 @@
     if (Array.isArray(res.eventTypes)) state.eventTypes = res.eventTypes;
     if (Array.isArray(res.bookings)) state.bookings = res.bookings;
     if (Array.isArray(res.users)) state.users = res.users;
-    if (res.settings) state.settings = { ...state.settings, ...res.settings };
+    if (res.settings) {
+      state.settings = { ...state.settings, ...res.settings };
+      if (Array.isArray(res.settings._hiddenBuiltInEvents)) state.hiddenBuiltInEvents = res.settings._hiddenBuiltInEvents;
+    }
   }
 
   function buildAutoYard(guests, category, eventName) {
@@ -285,7 +289,10 @@
   };
 
   function getMergedCategories() {
-    const map = { ...DEFAULT_CATALOG };
+    const map = {};
+    Object.entries(DEFAULT_CATALOG).forEach(([cat, list]) => {
+      map[cat] = list.filter((name) => !state.hiddenBuiltInEvents.includes(`${cat}::${name}`));
+    });
     state.eventTypes.filter((e) => e.active !== false).forEach((e) => {
       const cat = e.category || "Celebration";
       map[cat] = map[cat] || [];
@@ -532,45 +539,134 @@
   };
 
   function renderAdminEvents(el) {
-    const customList = state.eventTypes.filter((e) => e.active !== false);
+    const editing = state.editingEventId ? state.eventTypes.find((e) => e.id === state.editingEventId) : null;
+    const customList = state.eventTypes;
     const defaultRows = Object.entries(DEFAULT_CATALOG).flatMap(([category, names]) =>
-      names.map((name) => ({ id: null, category, name, isDefault: true }))
+      names.map((name) => ({ category, name, hidden: state.hiddenBuiltInEvents.includes(`${category}::${name}`) }))
     );
+
     el.innerHTML = `
-      <form id="adm-ev-form" class="flex flex-wrap gap-2 mb-4">
-        <select name="category" class="px-3 py-2 border rounded-xl text-xs bg-white">${Object.keys(DEFAULT_CATALOG).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select>
-        <input name="name" required placeholder="Add custom event type" class="flex-1 min-w-[200px] px-3 py-2 border rounded-xl text-xs" />
-        <button class="px-4 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Add Event Type</button>
+      <form id="adm-ev-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-5 bg-stone-50 p-3.5 rounded-xl border text-xs">
+        <div>
+          <label class="block font-bold mb-1">Category</label>
+          <select name="category" class="w-full px-3 py-2 border rounded-xl bg-white">
+            ${Object.keys(DEFAULT_CATALOG).map((c) => `<option value="${esc(c)}" ${editing?.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block font-bold mb-1">Event Type Name</label>
+          <input name="name" required value="${esc(editing?.name || "")}" placeholder="e.g. Dawat-e-Walima, Sports Gala" class="w-full px-3 py-2 border rounded-xl bg-white" />
+        </div>
+        <div class="flex items-end gap-1.5">
+          <button class="flex-1 px-4 py-2 rounded-xl bg-[#121417] text-[#E5C98B] font-bold">${editing ? "Update" : "Add"}</button>
+          ${editing ? `<button type="button" onclick="window.__cancelEditEv()" class="px-3 py-2 rounded-xl border bg-white">Cancel</button>` : ""}
+        </div>
       </form>
+
       <div class="text-[11px] font-bold uppercase text-stone-500 mb-2">Custom Event Types (${customList.length})</div>
-      <div class="space-y-2 mb-5">${customList.length ? customList.map((e) => `<div class="border rounded-xl p-3 text-xs flex justify-between"><span><b>${esc(e.category)}</b> — ${esc(e.name)}</span><button type="button" onclick="window.__delEv('${esc(e.id)}')" class="text-rose-700 font-bold">Delete</button></div>`).join("") : `<div class="text-xs text-stone-400">No custom event types added yet.</div>`}</div>
+      <div class="space-y-2 mb-6">
+        ${customList.length ? customList.map((e) => `
+          <div class="border rounded-xl p-3 text-xs flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <b>${esc(e.category)}</b> — ${esc(e.name)}
+              <span class="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${e.active === false ? "bg-stone-200 text-stone-600" : "bg-emerald-100 text-emerald-800"}">${e.active === false ? "Disabled" : "Active"}</span>
+            </div>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="window.__editEv('${esc(e.id)}')" class="px-2.5 py-1 border rounded font-bold">Edit</button>
+              <button type="button" onclick="window.__toggleEv('${esc(e.id)}')" class="px-2.5 py-1 border rounded font-bold">${e.active === false ? "Enable" : "Disable"}</button>
+              <button type="button" onclick="window.__delEv('${esc(e.id)}')" class="px-2.5 py-1 border border-rose-300 text-rose-700 rounded font-bold">Delete</button>
+            </div>
+          </div>
+        `).join("") : `<div class="text-xs text-stone-400">No custom event types yet.</div>`}
+      </div>
+
       <div class="text-[11px] font-bold uppercase text-stone-500 mb-2">Built-in Catalog (${defaultRows.length})</div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${defaultRows.map((r) => `<div class="border border-stone-100 bg-stone-50 rounded-xl px-3 py-2 text-xs flex justify-between"><span>${esc(r.name)}</span><span class="text-stone-400">${esc(r.category)}</span></div>`).join("")}</div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        ${defaultRows.map((r) => `
+          <div class="border border-stone-200 bg-white rounded-xl px-3 py-2 text-xs flex justify-between items-center gap-2">
+            <div><span class="font-semibold ${r.hidden ? "line-through text-stone-400" : ""}">${esc(r.name)}</span> <span class="text-stone-400">• ${esc(r.category)}</span></div>
+            <button type="button" onclick="window.__toggleBuiltInEv('${esc(r.category)}','${esc(r.name)}')" class="px-2.5 py-1 border rounded font-bold ${r.hidden ? "text-emerald-700" : "text-rose-700"}">${r.hidden ? "Show" : "Hide"}</button>
+          </div>
+        `).join("")}
+      </div>
     `;
+
     document.getElementById("adm-ev-form").addEventListener("submit", async (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
-      const et = { category: String(fd.get("category")), name: String(fd.get("name")).trim(), active: true };
+      const et = {
+        id: editing?.id || "",
+        category: String(fd.get("category")),
+        name: String(fd.get("name")).trim(),
+        active: editing?.active !== false,
+      };
       const res = await api().upsertEventType(et);
-      if (res?.ok) { state.eventTypes.unshift({ id: res.id, ...et }); initCategories(); renderAdminBody(); }
+      if (res?.ok) {
+        et.id = res.id || et.id;
+        const idx = state.eventTypes.findIndex((x) => x.id === et.id);
+        if (idx >= 0) state.eventTypes[idx] = { ...state.eventTypes[idx], ...et };
+        else state.eventTypes.unshift(et);
+        state.editingEventId = null;
+        initCategories(); renderAdminBody();
+      }
     });
   }
-  window.__delEv = async (id) => { const res = await api().deleteEventType(id); if (res?.ok) { state.eventTypes = state.eventTypes.filter((x) => x.id !== id); initCategories(); renderAdminBody(); } };
+  window.__editEv = (id) => { state.editingEventId = id; renderAdminBody(); };
+  window.__cancelEditEv = () => { state.editingEventId = null; renderAdminBody(); };
+  window.__toggleEv = async (id) => {
+    const et = state.eventTypes.find((x) => x.id === id);
+    if (!et) return;
+    const nextActive = et.active === false;
+    const res = await api().upsertEventType({ ...et, active: nextActive });
+    if (res?.ok) { et.active = nextActive; initCategories(); renderAdminBody(); }
+  };
+  window.__delEv = async (id) => {
+    if (!confirm("Delete this custom event type?")) return;
+    const res = await api().deleteEventType(id);
+    if (res?.ok) { state.eventTypes = state.eventTypes.filter((x) => x.id !== id); initCategories(); renderAdminBody(); }
+  };
+  window.__toggleBuiltInEv = async (category, name) => {
+    const key = `${category}::${name}`;
+    state.hiddenBuiltInEvents = state.hiddenBuiltInEvents.includes(key)
+      ? state.hiddenBuiltInEvents.filter((x) => x !== key)
+      : [...state.hiddenBuiltInEvents, key];
+    await api().saveSettings({ _hiddenBuiltInEvents: JSON.stringify(state.hiddenBuiltInEvents) });
+    initCategories(); renderAdminBody();
+  };
 
   function renderAdminYard(el) {
     const editing = state.editingAssetId ? state.assets.find((a) => a.assetId === state.editingAssetId) : null;
     el.innerHTML = `
-      <form id="adm-asset-form" class="grid grid-cols-1 sm:grid-cols-6 gap-2 mb-5">
-        <input name="name" required value="${esc(editing?.name || "")}" placeholder="Asset name" class="sm:col-span-2 px-3 py-2 border rounded-xl text-xs" />
-        <select name="pricingUnit" class="px-3 py-2 border rounded-xl text-xs bg-white">
-          <option value="unit" ${editing?.pricingUnit === "unit" ? "selected" : ""}>per unit</option>
-          <option value="dozen" ${editing?.pricingUnit === "dozen" ? "selected" : ""}>per dozen</option>
-          <option value="hundred" ${editing?.pricingUnit === "hundred" ? "selected" : ""}>per 100</option>
-        </select>
-        <input name="rentalRate" type="number" required value="${num(editing?.rentalRate)}" placeholder="Rate" class="px-3 py-2 border rounded-xl text-xs" />
-        <input name="totalQty" type="number" required value="${num(editing?.totalQty)}" placeholder="Total Qty" class="px-3 py-2 border rounded-xl text-xs" />
-        <div class="flex gap-1">
-          <button class="flex-1 px-3 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">${editing ? "Update" : "Add"}</button>
-          ${editing ? `<button type="button" onclick="window.__cancelEditAsset()" class="px-2.5 py-2 rounded-xl border text-xs">Cancel</button>` : ""}
+      <div class="mb-3 text-xs text-stone-600 bg-[#F7F4EE] border border-stone-200 rounded-xl px-3.5 py-2.5">
+        <b>Dmg (Damaged):</b> Stock jo toota, phata, ya wash/repair bay mein ho. Wo usable availability se minus hota hai.
+      </div>
+      <form id="adm-asset-form" class="grid grid-cols-1 sm:grid-cols-6 gap-2 mb-5 text-xs">
+        <div class="sm:col-span-2">
+          <label class="block font-bold mb-1">Asset Name</label>
+          <input name="name" required value="${esc(editing?.name || "")}" placeholder="e.g. Banquet Chairs" class="w-full px-3 py-2 border rounded-xl" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Pricing Unit</label>
+          <select name="pricingUnit" class="w-full px-3 py-2 border rounded-xl bg-white">
+            <option value="unit" ${editing?.pricingUnit === "unit" ? "selected" : ""}>per unit</option>
+            <option value="dozen" ${editing?.pricingUnit === "dozen" ? "selected" : ""}>per dozen</option>
+            <option value="hundred" ${editing?.pricingUnit === "hundred" ? "selected" : ""}>per 100</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Rate (PKR)</label>
+          <input name="rentalRate" type="number" required value="${num(editing?.rentalRate)}" class="w-full px-3 py-2 border rounded-xl" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Total Stock</label>
+          <input name="totalQty" type="number" required value="${num(editing?.totalQty)}" class="w-full px-3 py-2 border rounded-xl" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Damaged (Dmg)</label>
+          <input name="damagedQty" type="number" min="0" value="${num(editing?.damagedQty)}" class="w-full px-3 py-2 border rounded-xl" />
+        </div>
+        <div class="sm:col-span-6 flex gap-2">
+          <button class="px-5 py-2 rounded-xl bg-[#121417] text-[#E5C98B] font-bold">${editing ? "Update Asset" : "Add Asset"}</button>
+          ${editing ? `<button type="button" onclick="window.__cancelEditAsset()" class="px-4 py-2 rounded-xl border">Cancel</button>` : ""}
         </div>
       </form>
       <div class="space-y-2">${state.assets.map((a) => `
@@ -580,8 +676,8 @@
             <div class="text-stone-500">${money(a.rentalRate)} / ${esc(a.pricingUnit || "unit")} • Total: ${num(a.totalQty)} • Dmg: ${num(a.damagedQty)} • Zone: ${esc(a.yardZone || "Bay A")}</div>
           </div>
           <div class="flex gap-1.5">
-            <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','totalQty',1)" class="px-2.5 py-1 border rounded font-bold">+1</button>
-            <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','damagedQty',1)" class="px-2.5 py-1 border rounded text-amber-800 font-bold">+Dmg</button>
+            <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','totalQty',1)" class="px-2.5 py-1 border rounded font-bold" title="Add 1 to Total Stock">+1</button>
+            <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','damagedQty',1)" class="px-2.5 py-1 border rounded text-amber-800 font-bold" title="Mark 1 unit Damaged">+Dmg</button>
             <button type="button" onclick="window.__editAsset('${esc(a.assetId)}')" class="px-2.5 py-1 border rounded font-bold">Edit</button>
             <button type="button" onclick="window.__delAsset('${esc(a.assetId)}')" class="px-2.5 py-1 border border-rose-300 text-rose-700 rounded font-bold">Delete</button>
           </div>
@@ -597,8 +693,8 @@
         pricingUnit: String(fd.get("pricingUnit")),
         rentalRate: num(fd.get("rentalRate")),
         totalQty: num(fd.get("totalQty")),
-        damagedQty: num(editing?.damagedQty),
-        condition: editing?.condition || "Ready",
+        damagedQty: num(fd.get("damagedQty")),
+        condition: num(fd.get("damagedQty")) > 0 ? "Needs Check" : "Ready",
         yardZone: editing?.yardZone || "Bay A",
       };
       const res = await api().upsertAsset(asset);
