@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Halvi Events &amp; Gatherings — Event Configurator &amp; Negotiation OS</title>
+  <title>Halvi Events &amp; Gatherings — Event Packages &amp; Configurator OS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -15,19 +15,7 @@
     html, body { overflow-x: hidden; background: var(--sand); color: var(--ink); font-family: "Plus Jakarta Sans", system-ui, sans-serif; }
     .font-editorial { font-family: "Cormorant Garamond", Georgia, serif; }
     .brass-rule { border-color: rgba(200, 162, 82, 0.35); }
-    .hero-slide { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; animation: kb 18s infinite ease-in-out; }
-    .hero-slide-1 { animation-delay: 0s; background-image: url("https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1600&q=80"); }
-    .hero-slide-2 { animation-delay: -6s; background-image: url("https://images.unsplash.com/photo-1505236858219-8359eb29e329?auto=format&fit=crop&w=1600&q=80"); }
-    .hero-slide-3 { animation-delay: -12s; background-image: url("https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1600&q=80"); }
-    @keyframes kb {
-      0% { opacity: 0; transform: scale(1.02); }
-      8% { opacity: 0.48; transform: scale(1.06); }
-      30% { opacity: 0.48; transform: scale(1.11); }
-      38% { opacity: 0; transform: scale(1.13); }
-      100% { opacity: 0; transform: scale(1.13); }
-    }
-    .hero-scrim { position: relative; background: linear-gradient(115deg, rgba(18,20,23,0.93) 0%, rgba(18,20,23,0.75) 55%, rgba(18,20,23,0.92) 100%); }
-    input[type="date"].dark-date { color-scheme: dark; }
+    .hero-scrim { background: linear-gradient(115deg, rgba(18,20,23,0.95) 0%, rgba(18,20,23,0.82) 55%, rgba(18,20,23,0.95) 100%); }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -36,12 +24,12 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
       <a href="#top" class="flex items-baseline gap-2.5 shrink-0">
         <span id="brand-name" class="font-editorial text-2xl font-bold text-[#121417]">Halvi Events &amp; Gatherings</span>
-        <span class="hidden xl:inline-block text-[10px] uppercase tracking-[0.22em] text-stone-500">Configurator OS</span>
+        <span class="hidden xl:inline-block text-[10px] uppercase tracking-[0.22em] text-stone-500">Event OS</span>
       </a>
       <nav class="hidden md:flex items-center gap-7 text-xs uppercase tracking-[0.16em] font-semibold text-stone-600">
-        <a href="#configurator" class="hover:text-[#121417]">Plan Event</a>
+        <a href="#packages-section" class="hover:text-[#121417]">Packages</a>
+        <a href="#configurator" class="hover:text-[#121417]">Custom PKG</a>
         <a href="#yard-preview" class="hover:text-[#121417]">Yard Rates</a>
-        <a href="#testimonials" class="hover:text-[#121417]">Reviews</a>
       </nav>
       <div class="flex items-center gap-2 shrink-0">
         <button id="auth-btn" type="button" onclick="openAuthModal()" class="px-3.5 py-2 rounded-full text-xs font-semibold border border-stone-400">Client Login</button>
@@ -50,42 +38,50 @@
     </div>
   </header>
 
-  <section id="top" class="hero-scrim text-[#F7F4EE] border-b brass-rule overflow-hidden">
-    <div class="hero-slide hero-slide-1 pointer-events-none"></div>
-    <div class="hero-slide hero-slide-2 pointer-events-none"></div>
-    <div class="hero-slide hero-slide-3 pointer-events-none"></div>
-    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
-      <div class="lg:col-span-7">
-        <p class="text-[11px] uppercase tracking-[0.28em] text-[#C8A252] font-semibold mb-3">Celebrations • Office • Tragedy &amp; Niyaz • Cultural</p>
+  <section id="top" class="hero-scrim text-[#F7F4EE] border-b brass-rule">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-12 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+      <div class="max-w-2xl">
+        <p class="text-[11px] uppercase tracking-[0.28em] text-[#C8A252] font-semibold mb-2">Birthday • Mehndi / Mayun • Walima • Office • Tragedy • Cultural</p>
         <h1 class="font-editorial text-5xl sm:text-6xl font-bold leading-[0.98]">
-          Every gathering has a <span class="italic text-[#E5C98B]">purpose</span>. Build yours in one sheet.
+          Ready <span class="italic text-[#E5C98B]">Packages</span> — or build your own.
         </h1>
-        <p class="mt-4 text-stone-200 text-sm sm:text-base max-w-xl">
-          Pick your occasion and guest count. The system auto-calculates seating, tents, kanaatain, crockery (unit / dozen / per 100), optional sound &amp; lighting, and catering—then routes your discount request for manager approval.
+        <p class="mt-3 text-stone-300 text-sm">
+          Pick a curated package designed in Admin, or click <strong>Want to make your own PKG?</strong> for guest-driven auto-calculation, sound &amp; lighting, catering, and manager negotiation.
         </p>
       </div>
-      <div class="lg:col-span-5 bg-[#121417]/85 backdrop-blur border brass-rule rounded-2xl p-5 space-y-3">
-        <div class="flex items-center justify-between text-xs text-stone-300">
-          <span class="uppercase tracking-[0.18em] text-[#C8A252] font-bold">Date Availability</span>
-          <span id="avail-status">Any Date</span>
-        </div>
-        <div class="flex gap-2">
-          <input id="event-date" type="date" onchange="window.__onDateChange()" class="dark-date flex-1 px-3 py-2 rounded-xl bg-[#121417] border border-stone-600 text-xs text-white" />
-          <button type="button" onclick="window.__onDateChange()" class="px-4 py-2 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-bold">Check</button>
-        </div>
+      <div class="flex flex-wrap gap-3">
+        <a href="#packages-section" class="px-5 py-3 rounded-xl bg-[#F7F4EE] text-[#121417] text-xs font-extrabold uppercase tracking-[0.12em]">Browse Packages</a>
+        <button type="button" onclick="window.__openCustomPkg()" class="px-5 py-3 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-extrabold uppercase tracking-[0.12em]">Want to make your own PKG?</button>
       </div>
     </div>
   </section>
 
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-12 space-y-16">
-    <!-- Event Configurator -->
+    <!-- Packages First -->
+    <section id="packages-section" class="space-y-5">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-[11px] uppercase tracking-[0.22em] text-[#8C6A23] font-bold">Admin-Designed Sets</p>
+          <h2 class="font-editorial text-4xl font-bold">Event Packages</h2>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="window.__openCustomPkg()" class="px-4 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Want to make your own PKG?</button>
+        </div>
+      </div>
+      <div id="pkg-filter-tabs" class="flex flex-wrap gap-2"></div>
+      <div id="packages-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+
+    <!-- Custom Package Configurator -->
     <section id="configurator" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       <div class="lg:col-span-8 space-y-6">
-        <!-- Step 1: Occasion & Guests -->
         <div class="bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
-          <div class="flex items-center justify-between">
-            <h2 class="font-editorial text-3xl font-bold">1. Occasion &amp; Guest Count</h2>
-            <span class="text-xs text-stone-500">Auto-presets yard &amp; catering</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span id="cfg-mode-badge" class="text-[10px] uppercase tracking-[0.2em] font-bold text-[#8C6A23]">Custom Package Builder</span>
+              <h2 class="font-editorial text-3xl font-bold">1. Occasion &amp; Guest Count</h2>
+            </div>
+            <input id="event-date" type="date" onchange="window.__onDateChange()" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -101,39 +97,36 @@
               <input id="cfg-guests" type="number" min="10" max="5000" value="150" oninput="window.__recalcAll()" class="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-xs" />
             </div>
           </div>
-          <input id="cfg-custom-name" placeholder="If Custom event, write occasion name (e.g. Dawat-e-Walima, Annual Sports Gala)" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
+          <input id="cfg-custom-name" placeholder="Custom occasion name (optional)" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
         </div>
 
-        <!-- Step 2: Yard & Crockery -->
         <div class="bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="font-editorial text-3xl font-bold">2. Seating, Tents, Kanaatain &amp; Crockery</h2>
-              <p class="text-xs text-stone-500">Auto-calculated from guest count. Edit quantities freely; fixed rates are per unit / dozen / 100 units.</p>
+              <p class="text-xs text-stone-500">Auto-calculated from guest count; edit quantities freely (unit / dozen / per 100).</p>
             </div>
-            <button type="button" onclick="window.__resetYardToAuto()" class="px-3 py-1.5 rounded-lg border border-stone-300 text-xs font-semibold">Auto-Recalculate</button>
+            <button type="button" onclick="window.__recalcAll()" class="px-3 py-1.5 rounded-lg border border-stone-300 text-xs font-semibold">Auto-Recalculate</button>
           </div>
           <div id="cfg-yard-rows" class="space-y-2"></div>
         </div>
 
-        <!-- Step 3: Sound & Lighting -->
         <div class="bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
           <label class="flex items-center justify-between cursor-pointer">
             <div>
               <h2 class="font-editorial text-3xl font-bold">3. Sound &amp; Lighting</h2>
-              <p class="text-xs text-stone-500">Optional PA speakers, stage wash, warm festoon/uplights—auto-sized to guests and editable.</p>
+              <p class="text-xs text-stone-500">Optional auto-suggested PA, stage wash &amp; lights.</p>
             </div>
             <input id="cfg-sound-enabled" type="checkbox" checked onchange="window.__renderSound()" class="w-5 h-5 accent-[#121417]" />
           </label>
           <div id="cfg-sound-rows" class="space-y-2"></div>
         </div>
 
-        <!-- Step 4: Catering -->
         <div class="bg-white border border-stone-200 rounded-2xl p-6 space-y-4">
           <label class="flex items-center justify-between cursor-pointer">
             <div>
               <h2 class="font-editorial text-3xl font-bold">4. Catering</h2>
-              <p class="text-xs text-stone-500">Select Desi, BBQ, Sea Food, Sweets, and Drinks &amp; Beverages; edit portions as needed.</p>
+              <p class="text-xs text-stone-500">Desi, BBQ, Sea Food, Sweets, Drinks &amp; Beverages.</p>
             </div>
             <input id="cfg-catering-enabled" type="checkbox" onchange="window.__renderCatering()" class="w-5 h-5 accent-[#121417]" />
           </label>
@@ -142,41 +135,32 @@
         </div>
       </div>
 
-      <!-- Step 5: Quote + Negotiation Submit -->
       <aside class="lg:col-span-4 lg:sticky lg:top-24 bg-[#121417] text-[#F7F4EE] rounded-2xl p-6 space-y-4">
         <p class="text-[11px] uppercase tracking-[0.2em] text-[#C8A252] font-bold">5. Estimate &amp; Negotiation</p>
         <h2 class="font-editorial text-3xl font-bold">Summary Brief</h2>
-
+        <div id="sum-pkg-line" class="text-xs text-[#E5C98B] font-semibold">Custom Package</div>
         <div class="space-y-2 text-xs border-y border-white/15 py-3">
-          <div class="flex justify-between"><span class="text-stone-300">Yard &amp; Crockery</span><span id="sum-yard">Rs. 0</span></div>
+          <div class="flex justify-between"><span class="text-stone-300">Package / Yard &amp; Crockery</span><span id="sum-yard">Rs. 0</span></div>
           <div class="flex justify-between"><span class="text-stone-300">Sound &amp; Lighting</span><span id="sum-sound">Rs. 0</span></div>
           <div class="flex justify-between"><span class="text-stone-300">Catering</span><span id="sum-catering">Rs. 0</span></div>
           <div class="flex justify-between font-bold text-sm pt-1 border-t border-white/10"><span>Subtotal</span><span id="sum-subtotal">Rs. 0</span></div>
         </div>
-
         <div class="space-y-2.5">
-          <div>
-            <label class="block text-[11px] text-stone-300 mb-1">Zone / Dispatch</label>
-            <select id="cfg-zone" onchange="window.__renderSummary()" class="w-full px-3 py-2 rounded-xl bg-[#1c2026] border border-white/15 text-xs">
-              <option value="core">Core Zone (Clifton / DHA / PECHS / Saddar)</option>
-              <option value="outskirts">Outskirts / Dispatch Surcharge</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[11px] text-stone-300 mb-1">Requested Negotiation Discount (PKR)</label>
-            <input id="cfg-discount" type="number" min="0" value="0" oninput="window.__renderSummary()" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs" />
-          </div>
-          <textarea id="cfg-neg-note" rows="2" placeholder="Negotiation note for manager (e.g. family/niyaz discount, multi-day setup)..." class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs placeholder-stone-400"></textarea>
-
-          <form id="submit-brief-form" class="space-y-2 pt-2">
-            <input name="name" required placeholder="Host / Client name" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs placeholder-stone-400" />
-            <input name="phone" required placeholder="Phone / WhatsApp" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs placeholder-stone-400" />
-            <input name="venue" required placeholder="Venue / Street address" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs placeholder-stone-400" />
+          <select id="cfg-zone" onchange="window.__renderSummary()" class="w-full px-3 py-2 rounded-xl bg-[#1c2026] border border-white/15 text-xs">
+            <option value="core">Core Zone (Clifton / DHA / PECHS / Saddar)</option>
+            <option value="outskirts">Outskirts / Dispatch Surcharge</option>
+          </select>
+          <input id="cfg-discount" type="number" min="0" value="0" oninput="window.__renderSummary()" placeholder="Requested discount (PKR)" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs" />
+          <textarea id="cfg-neg-note" rows="2" placeholder="Negotiation note for manager..." class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs"></textarea>
+          <form id="submit-brief-form" class="space-y-2 pt-1">
+            <input name="name" required placeholder="Host / Client name" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs" />
+            <input name="phone" required placeholder="Phone / WhatsApp" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs" />
+            <input name="venue" required placeholder="Venue / Street address" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs" />
             <div class="flex justify-between text-sm font-extrabold text-[#E5C98B] pt-1">
               <span>Proposed Total</span>
               <span id="sum-proposed">Rs. 0</span>
             </div>
-            <button type="submit" class="w-full py-3 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-extrabold uppercase tracking-[0.14em] hover:bg-[#d6b368]">
+            <button type="submit" class="w-full py-3 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-extrabold uppercase tracking-[0.14em]">
               Send to Manager for Approval
             </button>
           </form>
@@ -184,33 +168,12 @@
       </aside>
     </section>
 
-    <!-- Yard Rate Reference -->
     <section id="yard-preview" class="bg-white border border-stone-200 rounded-2xl p-6">
       <h2 class="font-editorial text-3xl font-bold">Unit Pricing Reference</h2>
-      <p class="text-xs text-stone-500 mt-1">Fixed catalog rates used by the configurator before manager negotiation.</p>
       <div id="yard-ref-grid" class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
-    </section>
-
-    <!-- Reviews -->
-    <section id="testimonials" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div class="lg:col-span-8 bg-white border border-stone-200 rounded-2xl p-6">
-        <h2 class="font-editorial text-3xl font-bold mb-4">Client Chronicles</h2>
-        <div id="reviews-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
-      </div>
-      <form id="review-form" class="lg:col-span-4 bg-[#121417] text-[#F7F4EE] rounded-2xl p-6 space-y-3">
-        <h3 class="font-editorial text-2xl font-bold">Post Review</h3>
-        <input name="clientName" required placeholder="Your name" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs" />
-        <input name="eventType" placeholder="Occasion (e.g. Walima, Chehlum)" class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs" />
-        <select name="rating" class="w-full px-3 py-2 rounded-xl bg-[#1c2026] border border-white/15 text-xs">
-          <option value="5">5 Stars</option><option value="4">4 Stars</option><option value="3">3 Stars</option>
-        </select>
-        <textarea name="quote" rows="2" required placeholder="Feedback..." class="w-full px-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs"></textarea>
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-bold">Submit</button>
-      </form>
     </section>
   </main>
 
-  <!-- Auth Modal -->
   <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-black/65 items-center justify-center p-4">
     <div class="w-full max-w-md bg-[#F7F4EE] rounded-2xl overflow-hidden max-h-[90vh] flex flex-col">
       <div class="px-5 py-4 bg-[#121417] text-white flex justify-between items-center">
@@ -221,7 +184,6 @@
     </div>
   </div>
 
-  <!-- Operations Console -->
   <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-black/75 items-center justify-center p-4">
     <div class="w-full max-w-6xl h-[90vh] bg-white rounded-2xl overflow-hidden flex flex-col">
       <div class="px-5 py-3.5 bg-[#121417] text-white flex justify-between items-center">
