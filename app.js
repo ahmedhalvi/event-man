@@ -1,725 +1,568 @@
 /**
- * Halvi Events & Gatherings — Event Production & Asset OS (app.js)
+ * Halvi Events & Gatherings — Event Configurator & Negotiation OS (app.js)
  */
 (function () {
   const cfg = () => window.HALVI_CONFIG || {};
   const api = () => window.HALVI_API;
 
+  const DEFAULT_CATALOG = {
+    Celebration: [
+      "Birthday",
+      "Engagement",
+      "Mehndi / Mayun",
+      "Baraat",
+      "Walima",
+      "Aqeeqa",
+      "Hajj Return Celebration",
+      "Melad",
+      "New Home",
+      "Friendly Get-Together",
+      "Qawwali",
+      "Custom",
+    ],
+    Office: ["Meeting", "Inauguration", "New Launch", "Promotion", "Farewell", "Custom"],
+    Tragedy: ["Funeral", "Chehlum / Barsi", "Majlis", "Niyaz / Langar", "Custom"],
+    "Seasonal & Cultural": [
+      "Eid",
+      "Jashn",
+      "Christmas",
+      "Ghazal Night",
+      "Music Concert",
+      "Sports Competition / Match",
+      "Custom",
+    ],
+  };
+
+  const CATERING_OPTIONS = [
+    { key: "desi", label: "Desi", perGuest: 1450, unitLabel: "per guest" },
+    { key: "bbq", label: "BBQ", perGuest: 1850, unitLabel: "per guest" },
+    { key: "seafood", label: "Sea Food", perGuest: 2400, unitLabel: "per guest" },
+    { key: "sweets", label: "Sweets", perGuest: 420, unitLabel: "per guest" },
+    { key: "beverages", label: "Drinks & Beverages", perGuest: 360, unitLabel: "per guest" },
+  ];
+
   const state = {
-    packages: [],
+    eventTypes: [],
     assets: [],
     bookings: [],
     reviews: [],
     users: [],
     settings: {
       brandName: cfg().brandName || "Halvi Events & Gatherings",
-      tagline: cfg().tagline || "Architectural Staging, Live Productions & Asset Yard",
       areasCovered: (cfg().areasCovered || []).join(", "),
       coreZoneFee: 0,
       outskirtsZoneFee: 8500,
       whatsapp: "+923000000000",
     },
-    prodCategory: "All",
-    yardCategory: "All",
-    availabilityDate: "",
-    availabilityMap: {}, // assetId -> { reservedOnDate, freeOnDate }
-    runSheet: [], // { kind: 'package'|'asset', id, title, tierLabel, unitRate, qty, maxQty }
+    availabilityMap: {},
+    selectedCategory: "Celebration",
+    yardItems: [],
+    soundItems: [],
+    selectedCateringKeys: ["desi", "beverages"],
+    cateringItems: [],
     user: null,
-    revPage: 1,
-    revPerPage: 4,
-    adminTab: "productions",
-    editPkgId: null,
-    editAssetId: null,
+    adminTab: "bookings",
   };
 
-  function money(val) {
-    return `Rs. ${Number(val || 0).toLocaleString()}`;
+  function money(n) {
+    return `Rs. ${Number(n || 0).toLocaleString()}`;
   }
 
-  function esc(str) {
-    return String(str ?? "")
+  function esc(s) {
+    return String(s ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
 
-  function saveSession() {
-    try {
-      const key = cfg().sessionStorageKey || "halvi_events_os_session_v1";
-      sessionStorage.setItem(key, JSON.stringify({ user: state.user, runSheet: state.runSheet }));
-    } catch (_) {}
-  }
-
-  function loadSession() {
-    try {
-      const key = cfg().sessionStorageKey || "halvi_events_os_session_v1";
-      const raw = sessionStorage.getItem(key);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed.user) state.user = parsed.user;
-      if (Array.isArray(parsed.runSheet)) state.runSheet = parsed.runSheet;
-    } catch (_) {}
+  function calcUnitPrice(rate, qty, unit) {
+    const q = Number(qty || 0);
+    const r = Number(rate || 0);
+    if (unit === "dozen") return (q / 12) * r;
+    if (unit === "hundred") return (q / 100) * r;
+    return q * r;
   }
 
   function isStaff() {
     return state.user && (state.user.role === "admin" || state.user.role === "superuser");
   }
-
   function isSuperUser() {
     return state.user && state.user.role === "superuser";
   }
 
+  function saveSession() {
+    try {
+      sessionStorage.setItem(cfg().sessionStorageKey || "halvi_events_os_session_v2", JSON.stringify({ user: state.user }));
+    } catch (_) {}
+  }
+
+  function loadSession() {
+    try {
+      const raw = sessionStorage.getItem(cfg().sessionStorageKey || "halvi_events_os_session_v2");
+      if (raw) state.user = JSON.parse(raw).user || null;
+    } catch (_) {}
+  }
+
+  function seedYardDefaults() {
+    if (state.assets.length) return;
+    state.assets = [
+      { assetId: "Y-SOFA", name: "Special Stage / Lounge Sofas", category: "Seating", pricingUnit: "unit", totalQty: 24, damagedQty: 0, rentalRate: 4500, yardZone: "Bay A" },
+      { assetId: "Y-CHR", name: "Event Chairs", category: "Seating", pricingUnit: "unit", totalQty: 600, damagedQty: 10, rentalRate: 250, yardZone: "Bay A" },
+      { assetId: "Y-TBL", name: "Banquet / Buffet Tables", category: "Tables", pricingUnit: "unit", totalQty: 60, damagedQty: 2, rentalRate: 1200, yardZone: "Bay B" },
+      { assetId: "Y-TNT", name: "Canopy Tents", category: "Structure", pricingUnit: "unit", totalQty: 20, damagedQty: 0, rentalRate: 9500, yardZone: "Yard 1" },
+      { assetId: "Y-KAN", name: "Kanaatain (Side Panels)", category: "Structure", pricingUnit: "unit", totalQty: 80, damagedQty: 2, rentalRate: 1100, yardZone: "Yard 1" },
+      { assetId: "Y-CRP", name: "Floor Carpets / Runners", category: "Structure", pricingUnit: "unit", totalQty: 50, damagedQty: 1, rentalRate: 1600, yardZone: "Yard 2" },
+      { assetId: "Y-DSH", name: "Serving Dishes", category: "Crockery", pricingUnit: "dozen", totalQty: 120, damagedQty: 0, rentalRate: 1800, yardZone: "Wash Bay" },
+      { assetId: "Y-PLT", name: "Dinner Plates", category: "Crockery", pricingUnit: "hundred", totalQty: 900, damagedQty: 12, rentalRate: 3200, yardZone: "Wash Bay" },
+      { assetId: "Y-SPN", name: "Spoons & Chamchas", category: "Crockery", pricingUnit: "hundred", totalQty: 1200, damagedQty: 0, rentalRate: 1900, yardZone: "Wash Bay" },
+      { assetId: "Y-GLS", name: "Glasses", category: "Crockery", pricingUnit: "dozen", totalQty: 360, damagedQty: 6, rentalRate: 950, yardZone: "Wash Bay" },
+      { assetId: "Y-DSP", name: "Water Dispensers", category: "Crockery", pricingUnit: "unit", totalQty: 18, damagedQty: 0, rentalRate: 1500, yardZone: "Wash Bay" },
+      { assetId: "Y-CUP", name: "Disposable Chai / Coffee Cups", category: "Crockery", pricingUnit: "hundred", totalQty: 2500, damagedQty: 0, rentalRate: 1100, yardZone: "Store" },
+    ];
+  }
+
+  function buildAutoYard(guests, category, eventName) {
+    const g = Math.max(10, Number(guests || 100));
+    const isTragedy = category === "Tragedy" || /funeral|chehlum|majlis|niyaz|langar/i.test(eventName);
+    const isOffice = category === "Office";
+
+    const ratios = {
+      "Y-SOFA": isTragedy ? 0.04 : isOffice ? 0.05 : 0.1,
+      "Y-CHR": isTragedy ? 1.0 : 0.9,
+      "Y-TBL": isTragedy ? 0.06 : 0.14,
+      "Y-TNT": Math.max(0.02, g / 1000),
+      "Y-KAN": isTragedy ? 0.35 : 0.25,
+      "Y-CRP": isTragedy ? 0.35 : 0.18,
+      "Y-DSH": isTragedy ? 0.25 : 0.2,
+      "Y-PLT": 1.15,
+      "Y-SPN": 1.4,
+      "Y-GLS": 1.1,
+      "Y-DSP": Math.max(0.03, g / 1500),
+      "Y-CUP": isOffice ? 1.8 : 1.2,
+    };
+
+    state.yardItems = state.assets.map((a) => {
+      const ratio = ratios[a.assetId] ?? 0.1;
+      const qty = Math.max(1, Math.round(g * ratio));
+      return {
+        assetId: a.assetId,
+        name: a.name,
+        pricingUnit: a.pricingUnit || "unit",
+        rentalRate: Number(a.rentalRate || 0),
+        qty,
+      };
+    });
+  }
+
+  function buildAutoSound(guests, category) {
+    const g = Math.max(10, Number(guests || 100));
+    const isTragedy = category === "Tragedy";
+    state.soundItems = [
+      { id: "SND-PA", name: isTragedy ? "Speech PA & Mic Array" : "Line-Array Sound System", pricingUnit: "unit", rentalRate: isTragedy ? 12000 : 28000, qty: Math.max(1, Math.ceil(g / 250)) },
+      { id: "SND-LGT", name: isTragedy ? "White Flood & Perimeter Lights" : "Stage Wash, Uplights & Festoon", pricingUnit: "unit", rentalRate: isTragedy ? 9000 : 24000, qty: Math.max(1, Math.ceil(g / 200)) },
+    ];
+  }
+
+  function buildAutoCatering(guests) {
+    const g = Math.max(10, Number(guests || 100));
+    state.cateringItems = CATERING_OPTIONS.filter((o) => state.selectedCateringKeys.includes(o.key)).map((o) => ({
+      key: o.key,
+      name: o.label,
+      pricingUnit: "unit",
+      rentalRate: o.perGuest,
+      qty: g,
+    }));
+  }
+
   async function init() {
     loadSession();
+    const dateEl = document.getElementById("event-date");
+    if (dateEl) dateEl.min = new Date().toISOString().slice(0, 10);
+
+    seedYardDefaults();
+    initCategories();
+    window.__recalcAll();
+    renderYardRef();
+    renderReviews();
     bindForms();
-
-    const dateInput = document.getElementById("availability-date");
-    if (dateInput) dateInput.min = new Date().toISOString().slice(0, 10);
-
-    applyBrand();
-    renderAll();
 
     const res = await api().getPortal(Boolean(isStaff()));
     if (res && res.ok) {
-      applyPortal(res);
-    } else {
-      seedDefaults();
+      if (Array.isArray(res.assets) && res.assets.length) state.assets = res.assets;
+      if (Array.isArray(res.eventTypes)) state.eventTypes = res.eventTypes;
+      if (Array.isArray(res.bookings)) state.bookings = res.bookings;
+      if (Array.isArray(res.reviews)) state.reviews = res.reviews;
+      if (Array.isArray(res.users)) state.users = res.users;
+      if (res.settings) state.settings = { ...state.settings, ...res.settings };
+      initCategories();
+      window.__recalcAll();
+      renderYardRef();
+      renderReviews();
     }
     applyBrand();
-    renderAll();
-  }
-
-  function applyPortal(payload) {
-    if (Array.isArray(payload.packages)) state.packages = payload.packages;
-    if (Array.isArray(payload.assets)) state.assets = payload.assets;
-    if (Array.isArray(payload.bookings)) state.bookings = payload.bookings;
-    if (Array.isArray(payload.reviews)) state.reviews = payload.reviews;
-    if (Array.isArray(payload.users)) state.users = payload.users;
-    if (payload.settings) state.settings = { ...state.settings, ...payload.settings };
-  }
-
-  function seedDefaults() {
-    if (!state.packages.length) {
-      state.packages = [
-        {
-          id: "EVT-GALA",
-          title: "Courtyard Gala & Stage",
-          category: "Receptions",
-          tagline: "Architectural truss canopy, warm pin-spots, banquet tables, and host desk.",
-          coverUrl: "",
-          tiers: [
-            { label: "100 Guests", origPrice: 240000, salePrice: 205000, slots: 6 },
-            { label: "250 Guests", origPrice: 420000, salePrice: 365000, slots: 4 },
-          ],
-          bundleRule: { minQty: 2, discount: 35000, label: "2+ Event Dates Save Rs. 35,000" },
-          active: true,
-        },
-        {
-          id: "EVT-SUMMIT",
-          title: "Executive Summit & Briefing",
-          category: "Corporate",
-          tagline: "Registration desks, delegate seating, lectern, and acoustic support.",
-          coverUrl: "",
-          tiers: [
-            { label: "60 Delegates", origPrice: 130000, salePrice: 112000, slots: 8 },
-            { label: "150 Delegates", origPrice: 235000, salePrice: 198000, slots: 5 },
-          ],
-          bundleRule: null,
-          active: true,
-        },
-      ];
-    }
-    if (!state.assets.length) {
-      state.assets = [
-        { assetId: "YARD-TBL-6", name: "Banquet Tables (6ft)", category: "Tables", totalQty: 45, damagedQty: 2, availableQty: 43, condition: "Ready", rentalRate: 1400, yardZone: "Bay A", notes: "Linen-ready" },
-        { assetId: "YARD-CHR-CH", name: "Chiavari Seating", category: "Chairs", totalQty: 260, damagedQty: 8, availableQty: 252, condition: "Ready", rentalRate: 400, yardZone: "Bay B", notes: "Champagne & ivory" },
-        { assetId: "YARD-DSK-RG", name: "Registration Desks", category: "Desks", totalQty: 16, damagedQty: 1, availableQty: 15, condition: "Ready", rentalRate: 2200, yardZone: "Bay C", notes: "Modular front counters" },
-        { assetId: "YARD-LGT-WL", name: "Warm Uplight & Wash Kit", category: "Lighting", totalQty: 32, damagedQty: 0, availableQty: 32, condition: "Ready", rentalRate: 2800, yardZone: "Vault 1", notes: "Wireless DMX" },
-      ];
-    }
   }
 
   function applyBrand() {
-    const brand = state.settings.brandName || "Halvi Events & Gatherings";
-    document.title = `${brand} — Event Production & Asset OS`;
-    const brandEl = document.getElementById("brand-name");
-    const footerEl = document.getElementById("footer-brand");
-    if (brandEl) brandEl.textContent = brand;
-    if (footerEl) footerEl.textContent = brand;
+    document.getElementById("brand-name").textContent = state.settings.brandName || "Halvi Events & Gatherings";
+    const wa = String(state.settings.whatsapp || "+923000000000").replace(/[^\d]/g, "");
+    document.getElementById("whatsapp-fab").href = `https://wa.me/${wa}`;
+    document.getElementById("admin-btn").classList.toggle("hidden", !isStaff());
+    document.getElementById("auth-btn").textContent = state.user ? state.user.name || "Client Portal" : "Client Login";
+  }
 
-    const waDigits = String(state.settings.whatsapp || "+923000000000").replace(/[^\d]/g, "");
-    const fab = document.getElementById("whatsapp-fab");
-    if (fab && waDigits) fab.href = `https://wa.me/${waDigits}`;
+  function getMergedCategories() {
+    const map = { ...DEFAULT_CATALOG };
+    state.eventTypes.filter((e) => e.active !== false).forEach((e) => {
+      const cat = e.category || "Celebration";
+      map[cat] = map[cat] || [];
+      if (!map[cat].includes(e.name)) map[cat].push(e.name);
+    });
+    return map;
+  }
 
-    const zones = (state.settings.areasCovered || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const list = zones.length ? zones : cfg().areasCovered || ["Clifton", "DHA", "PECHS", "Saddar"];
-    const zonesEl = document.getElementById("zones-list");
-    if (zonesEl) {
-      zonesEl.innerHTML = list
-        .map(
-          (z) =>
-            `<span class="px-3.5 py-1.5 rounded-full bg-[#F7F4EE] border border-stone-300 text-xs font-semibold text-[#121417]">${esc(z)}</span>`
-        )
-        .join("");
+  function initCategories() {
+    const map = getMergedCategories();
+    const catSel = document.getElementById("cfg-category");
+    const cats = Object.keys(map);
+    catSel.innerHTML = cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    catSel.value = state.selectedCategory;
+    window.__onCategoryChange();
+  }
+
+  window.__onCategoryChange = () => {
+    const map = getMergedCategories();
+    state.selectedCategory = document.getElementById("cfg-category").value;
+    const evSel = document.getElementById("cfg-event");
+    const list = map[state.selectedCategory] || ["Custom"];
+    evSel.innerHTML = list.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+
+    const catEl = document.getElementById("cfg-catering-enabled");
+    if (state.selectedCategory === "Tragedy") {
+      state.selectedCateringKeys = ["desi", "beverages"];
+      catEl.checked = true;
     }
+    window.__recalcAll();
+  };
 
-    const adminBtn = document.getElementById("admin-btn");
-    if (adminBtn) adminBtn.classList.toggle("hidden", !isStaff());
+  window.__recalcAll = () => {
+    const guests = Number(document.getElementById("cfg-guests").value || 100);
+    const evName = document.getElementById("cfg-event").value;
+    buildAutoYard(guests, state.selectedCategory, evName);
+    buildAutoSound(guests, state.selectedCategory);
+    buildAutoCatering(guests);
+    renderYardRows();
+    window.__renderSound();
+    window.__renderCatering();
+    window.__renderSummary();
+  };
 
-    const authBtn = document.getElementById("auth-btn");
-    if (authBtn) authBtn.textContent = state.user ? state.user.name || "Client Portal" : "Client Login";
+  window.__resetYardToAuto = () => window.__recalcAll();
+
+  window.__onDateChange = async () => {
+    const dateVal = document.getElementById("event-date").value;
+    const status = document.getElementById("avail-status");
+    if (!dateVal) {
+      state.availabilityMap = {};
+      status.textContent = "Any Date";
+      return;
+    }
+    const res = await api().getAvailability(dateVal);
+    if (res && res.ok && Array.isArray(res.assets)) {
+      const m = {};
+      res.assets.forEach((a) => (m[a.assetId] = Number(a.freeOnDate || 0)));
+      state.availabilityMap = m;
+      status.textContent = `Checked: ${dateVal}`;
+    }
+  };
+
+  function renderYardRows() {
+    const el = document.getElementById("cfg-yard-rows");
+    el.innerHTML = state.yardItems
+      .map((it, i) => {
+        const free = state.availabilityMap[it.assetId];
+        const line = calcUnitPrice(it.rentalRate, it.qty, it.pricingUnit);
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs">
+            <div class="min-w-[180px]">
+              <div class="font-bold text-[#121417]">${esc(it.name)}</div>
+              <div class="text-[11px] text-stone-500">${money(it.rentalRate)} / ${esc(it.pricingUnit)}${free !== undefined ? ` • ${free} free on date` : ""}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="number" min="0" value="${it.qty}" onchange="window.__setYardQty(${i},this.value)" class="w-20 px-2 py-1 rounded border border-stone-300 text-right font-bold" />
+              <span class="w-24 text-right font-bold text-[#121417]">${money(line)}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  window.__setYardQty = (i, v) => {
+    state.yardItems[i].qty = Math.max(0, Number(v || 0));
+    renderYardRows();
+    window.__renderSummary();
+  };
+
+  window.__renderSound = () => {
+    const on = document.getElementById("cfg-sound-enabled").checked;
+    const el = document.getElementById("cfg-sound-rows");
+    if (!on) {
+      el.innerHTML = `<p class="text-xs text-stone-400">Sound &amp; lighting disabled.</p>`;
+      return window.__renderSummary();
+    }
+    el.innerHTML = state.soundItems
+      .map(
+        (it, i) => `
+          <div class="flex items-center justify-between gap-2 border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs">
+            <div><div class="font-bold">${esc(it.name)}</div><div class="text-[11px] text-stone-500">${money(it.rentalRate)} / unit</div></div>
+            <div class="flex items-center gap-2">
+              <input type="number" min="0" value="${it.qty}" onchange="window.__setSoundQty(${i},this.value)" class="w-20 px-2 py-1 rounded border border-stone-300 text-right font-bold" />
+              <span class="w-24 text-right font-bold">${money(it.qty * it.rentalRate)}</span>
+            </div>
+          </div>
+        `
+      )
+      .join("");
+    window.__renderSummary();
+  };
+
+  window.__setSoundQty = (i, v) => {
+    state.soundItems[i].qty = Math.max(0, Number(v || 0));
+    window.__renderSound();
+  };
+
+  window.__renderCatering = () => {
+    const on = document.getElementById("cfg-catering-enabled").checked;
+    const subs = document.getElementById("cfg-catering-subs");
+    const rows = document.getElementById("cfg-catering-rows");
+    if (!on) {
+      subs.innerHTML = "";
+      rows.innerHTML = `<p class="text-xs text-stone-400">Catering disabled.</p>`;
+      return window.__renderSummary();
+    }
+    subs.innerHTML = CATERING_OPTIONS.map((o) => {
+      const active = state.selectedCateringKeys.includes(o.key);
+      return `<button type="button" onclick="window.__toggleCatKey('${o.key}')" class="px-3 py-1.5 rounded-full text-xs font-semibold ${
+        active ? "bg-[#121417] text-[#E5C98B]" : "bg-stone-100 text-stone-700 border border-stone-300"
+      }">${esc(o.label)}</button>`;
+    }).join("");
+
+    const guests = Number(document.getElementById("cfg-guests").value || 100);
+    state.cateringItems = CATERING_OPTIONS.filter((o) => state.selectedCateringKeys.includes(o.key)).map((o) => {
+      const existing = state.cateringItems.find((x) => x.key === o.key);
+      return { key: o.key, name: o.label, pricingUnit: "unit", rentalRate: o.perGuest, qty: existing ? existing.qty : guests };
+    });
+
+    rows.innerHTML = state.cateringItems
+      .map(
+        (it, i) => `
+          <div class="flex items-center justify-between gap-2 border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs">
+            <div><div class="font-bold">${esc(it.name)}</div><div class="text-[11px] text-stone-500">${money(it.rentalRate)} / guest</div></div>
+            <div class="flex items-center gap-2">
+              <input type="number" min="0" value="${it.qty}" onchange="window.__setCatQty(${i},this.value)" class="w-20 px-2 py-1 rounded border border-stone-300 text-right font-bold" />
+              <span class="w-24 text-right font-bold">${money(it.qty * it.rentalRate)}</span>
+            </div>
+          </div>
+        `
+      )
+      .join("");
+    window.__renderSummary();
+  };
+
+  window.__toggleCatKey = (k) => {
+    if (state.selectedCateringKeys.includes(k)) state.selectedCateringKeys = state.selectedCateringKeys.filter((x) => x !== k);
+    else state.selectedCateringKeys.push(k);
+    window.__renderCatering();
+  };
+  window.__setCatQty = (i, v) => {
+    state.cateringItems[i].qty = Math.max(0, Number(v || 0));
+    window.__renderCatering();
+  };
+
+  window.__renderSummary = () => {
+    const yard = state.yardItems.reduce((s, x) => s + calcUnitPrice(x.rentalRate, x.qty, x.pricingUnit), 0);
+    const sound = document.getElementById("cfg-sound-enabled").checked
+      ? state.soundItems.reduce((s, x) => s + calcUnitPrice(x.rentalRate, x.qty, x.pricingUnit), 0)
+      : 0;
+    const catering = document.getElementById("cfg-catering-enabled").checked
+      ? state.cateringItems.reduce((s, x) => s + calcUnitPrice(x.rentalRate, x.qty, x.pricingUnit), 0)
+      : 0;
+    const subtotal = yard + sound + catering;
+    const zone = document.getElementById("cfg-zone").value;
+    const zoneFee = zone === "outskirts" ? Number(state.settings.outskirtsZoneFee || 8500) : Number(state.settings.coreZoneFee || 0);
+    const reqDisc = Math.max(0, Number(document.getElementById("cfg-discount").value || 0));
+    const proposed = Math.max(0, subtotal - reqDisc + zoneFee);
+
+    document.getElementById("sum-yard").textContent = money(yard);
+    document.getElementById("sum-sound").textContent = money(sound);
+    document.getElementById("sum-catering").textContent = money(catering);
+    document.getElementById("sum-subtotal").textContent = money(subtotal);
+    document.getElementById("sum-proposed").textContent = money(proposed);
+  };
+
+  function renderYardRef() {
+    document.getElementById("yard-ref-grid").innerHTML = state.assets
+      .map(
+        (a) => `<div class="border border-stone-200 rounded-xl p-3 text-xs">
+          <div class="font-bold text-[#121417]">${esc(a.name)}</div>
+          <div class="text-stone-500 mt-0.5">${money(a.rentalRate)} / ${esc(a.pricingUnit || "unit")} • ${esc(a.category)}</div>
+        </div>`
+      )
+      .join("");
+  }
+
+  function renderReviews() {
+    const grid = document.getElementById("reviews-grid");
+    if (!state.reviews.length) {
+      grid.innerHTML = `<p class="text-xs text-stone-500">No reviews yet.</p>`;
+      return;
+    }
+    grid.innerHTML = state.reviews
+      .slice(0, 6)
+      .map(
+        (r) => `<div class="bg-[#F7F4EE] border border-stone-200 rounded-xl p-3.5 text-xs">
+          <div class="font-bold">${esc(r.clientName)} <span class="text-[#8C6A23]">• ${esc(r.eventType)}</span></div>
+          <p class="text-stone-600 mt-1">"${esc(r.quote)}"</p>
+        </div>`
+      )
+      .join("");
   }
 
   function bindForms() {
-    document.getElementById("rev-prev")?.addEventListener("click", () => {
-      if (state.revPage > 1) {
-        state.revPage -= 1;
-        renderReviews();
+    document.getElementById("submit-brief-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const yard = state.yardItems.reduce((s, x) => s + calcUnitPrice(x.rentalRate, x.qty, x.pricingUnit), 0);
+      const sound = document.getElementById("cfg-sound-enabled").checked
+        ? state.soundItems.reduce((s, x) => s + calcUnitPrice(x.rentalRate, x.qty, x.pricingUnit), 0)
+        : 0;
+      const catering = document.getElementById("cfg-catering-enabled").checked
+        ? state.cateringItems.reduce((s, x) => s + calcUnitPrice(x.rentalRate, x.qty, x.pricingUnit), 0)
+        : 0;
+      const subtotal = yard + sound + catering;
+      const zone = document.getElementById("cfg-zone").value;
+      const zoneFee = zone === "outskirts" ? Number(state.settings.outskirtsZoneFee || 8500) : Number(state.settings.coreZoneFee || 0);
+      const requestedDiscount = Math.max(0, Number(document.getElementById("cfg-discount").value || 0));
+      const customName = document.getElementById("cfg-custom-name").value.trim();
+      const eventName = customName || document.getElementById("cfg-event").value;
+
+      const booking = {
+        createdAt: new Date().toISOString(),
+        eventDate: document.getElementById("event-date").value || "",
+        eventCategory: state.selectedCategory,
+        eventName,
+        guests: Number(document.getElementById("cfg-guests").value || 100),
+        status: "Pending Review",
+        approvalStatus: requestedDiscount > 0 ? "Negotiation Pending" : "Auto-Quoted",
+        client: {
+          name: String(fd.get("name") || "").trim(),
+          phone: String(fd.get("phone") || "").trim(),
+          venue: String(fd.get("venue") || "").trim(),
+          zone,
+          userId: state.user?.id || "guest",
+        },
+        yardItems: state.yardItems.filter((x) => x.qty > 0),
+        soundItems: document.getElementById("cfg-sound-enabled").checked ? state.soundItems.filter((x) => x.qty > 0) : [],
+        cateringItems: document.getElementById("cfg-catering-enabled").checked ? state.cateringItems.filter((x) => x.qty > 0) : [],
+        subtotal,
+        requestedDiscount,
+        negotiationNote: String(document.getElementById("cfg-neg-note").value || "").trim(),
+        zoneFee,
+        finalTotal: Math.max(0, subtotal - requestedDiscount + zoneFee),
+      };
+
+      const res = await api().createBooking(booking);
+      if (res && res.ok) {
+        state.bookings.unshift({ id: res.id, ...booking });
+        e.target.reset();
+        alert(`Brief submitted (${res.id}). Status: ${booking.approvalStatus}`);
+      } else {
+        alert(res?.error || "Could not submit brief.");
       }
     });
-    document.getElementById("rev-next")?.addEventListener("click", () => {
-      const pages = Math.max(1, Math.ceil(state.reviews.length / state.revPerPage));
-      if (state.revPage < pages) {
-        state.revPage += 1;
-        renderReviews();
-      }
-    });
-    document.getElementById("review-form")?.addEventListener("submit", async (e) => {
+
+    document.getElementById("review-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const rev = {
         clientName: String(fd.get("clientName") || "").trim(),
-        eventType: String(fd.get("eventType") || "Private Event").trim(),
+        eventType: String(fd.get("eventType") || "Event").trim(),
         rating: Number(fd.get("rating") || 5),
         quote: String(fd.get("quote") || "").trim(),
       };
       const res = await api().addReview(rev);
       if (res && res.ok) {
-        state.reviews.unshift({ id: res.id, ...rev, date: new Date().toISOString(), approved: true });
+        state.reviews.unshift({ id: res.id, ...rev });
         e.target.reset();
-        state.revPage = 1;
         renderReviews();
-        alert("Review recorded.");
-      } else {
-        alert(res?.error || "Could not submit review.");
       }
     });
   }
 
-  function renderAll() {
-    renderHeroKpis();
-    renderProductionFilters();
-    renderProductions();
-    renderYardFilters();
-    renderYard();
-    renderReviews();
-    renderRunSheetBadge();
-  }
-
-  function renderHeroKpis() {
-    const activePkgs = state.packages.filter((p) => p.active !== false).length;
-    const dmg = state.assets.reduce((s, a) => s + Number(a.damagedQty || 0), 0);
-    const avail = state.assets.reduce((s, a) => {
-      const mapEntry = state.availabilityMap[a.assetId];
-      if (mapEntry) return s + Number(mapEntry.freeOnDate || 0);
-      return s + Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
-    }, 0);
-
-    const pEl = document.getElementById("kpi-packages");
-    const aEl = document.getElementById("kpi-assets-avail");
-    const dEl = document.getElementById("kpi-assets-dmg");
-    const badge = document.getElementById("hero-date-badge");
-    if (pEl) pEl.textContent = String(activePkgs);
-    if (aEl) aEl.textContent = String(avail);
-    if (dEl) dEl.textContent = String(dmg);
-    if (badge) badge.textContent = state.availabilityDate ? `Date: ${state.availabilityDate}` : "All Dates";
-  }
-
-  window.__checkAvailability = async function () {
-    const input = document.getElementById("availability-date");
-    const dateVal = input ? input.value : "";
-    state.availabilityDate = dateVal;
-    if (!dateVal) {
-      state.availabilityMap = {};
-      renderHeroKpis();
-      renderYard();
-      return;
-    }
-    const res = await api().getAvailability(dateVal);
-    if (res && res.ok && Array.isArray(res.assets)) {
-      const map = {};
-      res.assets.forEach((a) => {
-        map[a.assetId] = { reservedOnDate: Number(a.reservedOnDate || 0), freeOnDate: Number(a.freeOnDate || 0) };
-      });
-      state.availabilityMap = map;
-    }
-    renderHeroKpis();
-    renderYard();
-  };
-
-  window.__clearAvailability = () => {
-    const input = document.getElementById("availability-date");
-    if (input) input.value = "";
-    state.availabilityDate = "";
-    state.availabilityMap = {};
-    renderHeroKpis();
-    renderYard();
-  };
-
-  // -------------------- PRODUCTIONS --------------------
-
-  function renderProductionFilters() {
-    const wrap = document.getElementById("production-filters");
-    if (!wrap) return;
-    const cats = ["All", ...new Set(state.packages.filter((p) => p.active !== false).map((p) => p.category || "Signature"))];
-    wrap.innerHTML = cats
-      .map(
-        (c) => `<button type="button" onclick="window.__setProdCat('${esc(c)}')" class="px-4 py-1.5 rounded-full text-xs font-semibold ${
-          state.prodCategory === c ? "bg-[#121417] text-[#F7F4EE]" : "bg-white border border-stone-300 text-stone-700 hover:bg-stone-100"
-        }">${esc(c)}</button>`
-      )
-      .join("");
-  }
-
-  window.__setProdCat = (c) => {
-    state.prodCategory = c;
-    renderProductionFilters();
-    renderProductions();
-  };
-
-  function renderProductions() {
-    const grid = document.getElementById("productions-grid");
-    if (!grid) return;
-    const items = state.packages.filter(
-      (p) => p.active !== false && (state.prodCategory === "All" || p.category === state.prodCategory)
-    );
-    if (!items.length) {
-      grid.innerHTML = `<div class="col-span-full bg-white border border-stone-200 rounded-2xl p-6 text-sm text-stone-500">No productions in this category.</div>`;
-      return;
-    }
-
-    grid.innerHTML = items
-      .map((pkg) => {
-        const tiers = Array.isArray(pkg.tiers) && pkg.tiers.length
-          ? pkg.tiers
-          : [{ label: "Standard Brief", origPrice: 0, salePrice: 0, slots: 10 }];
-        const t0 = tiers[0];
-        return `
-          <article class="bg-white border border-stone-200 rounded-2xl overflow-hidden flex flex-col justify-between">
-            <div>
-              <div class="h-44 bg-[#121417] text-[#E5C98B] flex items-end p-5 relative overflow-hidden">
-                ${pkg.coverUrl ? `<img src="${esc(pkg.coverUrl)}" alt="${esc(pkg.title)}" class="absolute inset-0 w-full h-full object-cover opacity-55" />` : ""}
-                <div class="relative z-10">
-                  <span class="text-[10px] uppercase tracking-[0.22em] text-[#C8A252] font-bold">${esc(pkg.category || "Signature")}</span>
-                  <h3 class="font-editorial text-3xl font-bold text-white leading-tight mt-0.5">${esc(pkg.title)}</h3>
-                </div>
-              </div>
-              <div class="p-5 space-y-3">
-                <p class="text-xs text-stone-600 leading-relaxed">${esc(pkg.tagline || "")}</p>
-                ${
-                  pkg.bundleRule?.label
-                    ? `<div class="text-[11px] font-semibold text-[#8C6A23] bg-[#F7F4EE] border border-[#C8A252]/40 rounded-lg px-3 py-1.5">${esc(pkg.bundleRule.label)}</div>`
-                    : ""
-                }
-                <div>
-                  <label class="block text-[10px] uppercase tracking-[0.16em] text-stone-500 font-bold mb-1">Guest Tier</label>
-                  <select id="tier-${esc(pkg.id)}" onchange="window.__syncTier('${esc(pkg.id)}')" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white">
-                    ${tiers
-                      .map(
-                        (t, i) =>
-                          `<option value="${i}">${esc(t.label)} — ${money(t.salePrice)}${
-                            Number(t.origPrice) > Number(t.salePrice) ? ` (rack ${money(t.origPrice)})` : ""
-                          }</option>`
-                      )
-                      .join("")}
-                  </select>
-                </div>
-                <div id="tier-price-${esc(pkg.id)}" class="flex items-baseline gap-2 pt-1">
-                  <span class="text-lg font-extrabold text-[#121417]">${money(t0.salePrice)}</span>
-                  ${Number(t0.origPrice) > Number(t0.salePrice) ? `<span class="text-xs line-through text-stone-400">${money(t0.origPrice)}</span>` : ""}
-                </div>
-              </div>
-            </div>
-            <div class="px-5 pb-5">
-              <button type="button" onclick="window.__addPkg('${esc(pkg.id)}')" class="w-full py-2.5 rounded-xl bg-[#121417] hover:bg-stone-800 text-[#F7F4EE] text-xs font-bold uppercase tracking-[0.12em]">
-                Add to Run Sheet
-              </button>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
-  }
-
-  window.__syncTier = (pkgId) => {
-    const pkg = state.packages.find((p) => p.id === pkgId);
-    const sel = document.getElementById(`tier-${pkgId}`);
-    const el = document.getElementById(`tier-price-${pkgId}`);
-    if (!pkg || !sel || !el) return;
-    const t = (pkg.tiers || [])[Number(sel.value || 0)] || { origPrice: 0, salePrice: 0 };
-    el.innerHTML = `<span class="text-lg font-extrabold text-[#121417]">${money(t.salePrice)}</span>${
-      Number(t.origPrice) > Number(t.salePrice) ? `<span class="text-xs line-through text-stone-400">${money(t.origPrice)}</span>` : ""
-    }`;
-  };
-
-  window.__addPkg = (pkgId) => {
-    const pkg = state.packages.find((p) => p.id === pkgId);
-    if (!pkg) return;
-    const sel = document.getElementById(`tier-${pkgId}`);
-    const t = (pkg.tiers || [])[Number(sel ? sel.value : 0)] || { label: "Standard", salePrice: 0, slots: 10 };
-    pushRunSheet({
-      kind: "package",
-      id: pkg.id,
-      title: pkg.title,
-      tierLabel: t.label,
-      unitRate: Number(t.salePrice || 0),
-      qty: 1,
-      maxQty: Number(t.slots || 20),
-    });
-  };
-
-  // -------------------- ASSET YARD --------------------
-
-  function renderYardFilters() {
-    const wrap = document.getElementById("yard-filters");
-    if (!wrap) return;
-    const cats = ["All", ...new Set(state.assets.map((a) => a.category || "Tables"))];
-    wrap.innerHTML = cats
-      .map(
-        (c) => `<button type="button" onclick="window.__setYardCat('${esc(c)}')" class="px-3.5 py-1.5 rounded-full text-xs font-semibold ${
-          state.yardCategory === c ? "bg-[#C8A252] text-[#121417]" : "bg-white border border-stone-300 text-stone-700 hover:bg-stone-100"
-        }">${esc(c)}</button>`
-      )
-      .join("");
-  }
-
-  window.__setYardCat = (c) => {
-    state.yardCategory = c;
-    renderYardFilters();
-    renderYard();
-  };
-
-  function renderYard() {
-    const grid = document.getElementById("yard-grid");
-    if (!grid) return;
-    const list = state.assets.filter((a) => state.yardCategory === "All" || a.category === state.yardCategory);
-    if (!list.length) {
-      grid.innerHTML = `<div class="col-span-full bg-white border border-stone-200 rounded-2xl p-6 text-sm text-stone-500">No yard assets in this category.</div>`;
-      return;
-    }
-
-    grid.innerHTML = list
-      .map((a) => {
-        const baseAvail = Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
-        const mapEntry = state.availabilityMap[a.assetId];
-        const free = mapEntry ? mapEntry.freeOnDate : baseAvail;
-        return `
-          <div class="bg-white border border-stone-200 rounded-2xl p-5 flex flex-col justify-between">
-            <div>
-              <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                <span>${esc(a.category)} • ${esc(a.yardZone || "Yard")}</span>
-                <span class="${free === 0 ? "text-rose-700" : "text-emerald-800"}">${esc(a.condition || "Ready")}</span>
-              </div>
-              <h3 class="font-editorial text-2xl font-bold text-[#121417] mt-1">${esc(a.name)}</h3>
-              <div class="mt-3 grid grid-cols-3 gap-1.5 text-center bg-[#F7F4EE] rounded-xl p-2.5 border border-stone-200/70">
-                <div><div class="text-[10px] text-stone-500">Total</div><div class="text-xs font-extrabold">${Number(a.totalQty || 0)}</div></div>
-                <div><div class="text-[10px] text-stone-500">Damaged</div><div class="text-xs font-extrabold text-rose-700">${Number(a.damagedQty || 0)}</div></div>
-                <div><div class="text-[10px] text-stone-500">${mapEntry ? "Free Date" : "Ready"}</div><div class="text-xs font-extrabold text-emerald-800">${free}</div></div>
-              </div>
-              ${a.notes ? `<p class="text-[11px] text-stone-500 mt-2">${esc(a.notes)}</p>` : ""}
-            </div>
-            <div class="mt-4 flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-stone-700">${Number(a.rentalRate) ? `${money(a.rentalRate)} / unit` : "Included"}</span>
-              <button
-                type="button"
-                ${free <= 0 ? "disabled" : ""}
-                onclick="window.__addAsset('${esc(a.assetId)}')"
-                class="px-3.5 py-2 rounded-xl text-xs font-bold ${
-                  free <= 0 ? "bg-stone-200 text-stone-400 cursor-not-allowed" : "bg-[#121417] text-[#F7F4EE] hover:bg-stone-800"
-                }"
-              >
-                ${free <= 0 ? "Booked" : "Reserve"}
-              </button>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
-  }
-
-  window.__addAsset = (assetId) => {
-    const a = state.assets.find((x) => x.assetId === assetId);
-    if (!a) return;
-    const baseAvail = Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
-    const free = state.availabilityMap[assetId] ? state.availabilityMap[assetId].freeOnDate : baseAvail;
-    if (free <= 0) return;
-    pushRunSheet({
-      kind: "asset",
-      id: a.assetId,
-      title: a.name,
-      tierLabel: a.category,
-      unitRate: Number(a.rentalRate || 0),
-      qty: 1,
-      maxQty: free,
-    });
-  };
-
-  // -------------------- RUN SHEET DRAWER --------------------
-
-  function pushRunSheet(item) {
-    const existing = state.runSheet.find((r) => r.kind === item.kind && r.id === item.id && r.tierLabel === item.tierLabel);
-    if (existing) existing.qty = Math.min(item.maxQty || 999, existing.qty + item.qty);
-    else state.runSheet.push(item);
-    saveSession();
-    renderRunSheetBadge();
-    openRunSheetDrawer();
-  }
-
-  function renderRunSheetBadge() {
-    const total = state.runSheet.reduce((s, r) => s + Number(r.qty || 1), 0);
-    const el = document.getElementById("runsheet-count");
-    if (el) el.textContent = String(total);
-  }
-
-  window.openRunSheetDrawer = () => {
-    const d = document.getElementById("runsheet-drawer");
-    if (!d) return;
-    d.classList.remove("hidden");
-    d.classList.add("flex");
-    renderRunSheet();
-  };
-
-  window.closeRunSheetDrawer = () => {
-    const d = document.getElementById("runsheet-drawer");
-    if (!d) return;
-    d.classList.add("hidden");
-    d.classList.remove("flex");
-  };
-
-  function calcTotals(zone = "core") {
-    const subtotal = state.runSheet.reduce((s, r) => s + Number(r.unitRate || 0) * Number(r.qty || 1), 0);
-    let bundleDiscount = 0;
-    state.runSheet.forEach((r) => {
-      if (r.kind === "package") {
-        const pkg = state.packages.find((p) => p.id === r.id);
-        const rule = pkg?.bundleRule;
-        if (rule && Number(r.qty) >= Number(rule.minQty || 2)) bundleDiscount += Number(rule.discount || 0);
-      }
-    });
-    const zoneFee = zone === "outskirts" ? Number(state.settings.outskirtsZoneFee || 8500) : Number(state.settings.coreZoneFee || 0);
-    const total = Math.max(0, subtotal - bundleDiscount + zoneFee);
-    return { subtotal, bundleDiscount, zoneFee, total };
-  }
-
-  function renderRunSheet() {
-    const body = document.getElementById("runsheet-body");
-    const footer = document.getElementById("runsheet-footer");
-    if (!body || !footer) return;
-    if (!state.runSheet.length) {
-      body.innerHTML = `<p class="text-sm text-stone-500">Your run sheet is empty. Add an event production or yard asset.</p>`;
-      footer.innerHTML = "";
-      return;
-    }
-    body.innerHTML = state.runSheet
-      .map(
-        (r, i) => `
-          <div class="bg-white border border-stone-200 rounded-xl p-3.5 flex items-center justify-between gap-2">
-            <div>
-              <div class="font-bold text-sm text-[#121417]">${esc(r.title)}</div>
-              <div class="text-xs text-stone-500">${esc(r.tierLabel)} • ${money(r.unitRate)}</div>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <button type="button" onclick="window.__rsQty(${i},-1)" class="w-7 h-7 rounded border border-stone-300 text-xs">-</button>
-              <span class="text-xs font-bold w-6 text-center">${r.qty}</span>
-              <button type="button" onclick="window.__rsQty(${i},1)" class="w-7 h-7 rounded border border-stone-300 text-xs">+</button>
-            </div>
-          </div>
-        `
-      )
-      .join("");
-
-    const t = calcTotals("core");
-    footer.innerHTML = `
-      <div class="flex justify-between text-xs text-stone-600"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
-      <div class="flex justify-between text-xs text-[#8C6A23]"><span>Bundle Savings</span><span>-${money(t.bundleDiscount)}</span></div>
-      <div class="flex justify-between font-bold text-sm text-[#121417] pt-1 border-t border-stone-200"><span>Estimate (Core Zone)</span><span>${money(t.total)}</span></div>
-      <form id="booking-form" class="pt-2 space-y-2">
-        <input name="name" required value="${esc(state.user?.name || "")}" placeholder="Client / Host name" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
-        <input name="phone" required value="${esc(state.user?.phone || "")}" placeholder="Phone / WhatsApp" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
-        <input name="eventDate" type="date" required value="${esc(state.availabilityDate || "")}" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
-        <select name="zone" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs bg-white">
-          <option value="core">Core Zone (Clifton / DHA / PECHS / Saddar)</option>
-          <option value="outskirts">Outskirts / Dispatch Surcharge</option>
-        </select>
-        <input name="venue" required placeholder="Venue / Address" class="w-full px-3 py-2 rounded-lg border border-stone-300 text-xs" />
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold uppercase tracking-[0.12em]">
-          Submit Booking Brief
-        </button>
-      </form>
-    `;
-    document.getElementById("booking-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const zone = String(fd.get("zone") || "core");
-      const eventDate = String(fd.get("eventDate") || "");
-      const totals = calcTotals(zone);
-      const booking = {
-        createdAt: new Date().toISOString(),
-        eventDate,
-        status: "Pending Review",
-        client: {
-          name: String(fd.get("name") || "").trim(),
-          phone: String(fd.get("phone") || "").trim(),
-          zone,
-          venue: String(fd.get("venue") || "").trim(),
-          userId: state.user?.id || "guest",
-        },
-        items: state.runSheet,
-        ...totals,
-      };
-      const res = await api().createBooking(booking);
-      if (res && res.ok) {
-        state.bookings.unshift({ id: res.id, ...booking });
-        state.runSheet = [];
-        saveSession();
-        renderRunSheetBadge();
-        renderRunSheet();
-        alert(`Booking brief filed: ${res.id}`);
-      } else {
-        alert(res?.error || "Could not file booking.");
-      }
-    });
-  }
-
-  window.__rsQty = (i, delta) => {
-    const item = state.runSheet[i];
-    if (!item) return;
-    const next = item.qty + delta;
-    if (next <= 0) state.runSheet.splice(i, 1);
-    else item.qty = Math.min(item.maxQty || 999, next);
-    saveSession();
-    renderRunSheetBadge();
-    renderRunSheet();
-  };
-
-  // -------------------- REVIEWS --------------------
-
-  function renderReviews() {
-    const grid = document.getElementById("reviews-grid");
-    const label = document.getElementById("rev-page");
-    if (!grid) return;
-    const totalPages = Math.max(1, Math.ceil(state.reviews.length / state.revPerPage));
-    state.revPage = Math.min(state.revPage, totalPages);
-    if (label) label.textContent = `${state.revPage} / ${totalPages}`;
-    const slice = state.reviews.slice((state.revPage - 1) * state.revPerPage, state.revPage * state.revPerPage);
-    if (!slice.length) {
-      grid.innerHTML = `<p class="text-sm text-stone-500 col-span-full">No client notes published yet.</p>`;
-      return;
-    }
-    grid.innerHTML = slice
-      .map(
-        (r) => `
-          <div class="bg-[#F7F4EE] border border-stone-200 rounded-xl p-4">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-bold text-[#121417]">${esc(r.clientName)}</span>
-              <span class="text-[#8C6A23] font-semibold">${esc(r.eventType || "Event")} • ${"★".repeat(Number(r.rating || 5))}</span>
-            </div>
-            <p class="text-xs text-stone-600 mt-2 leading-relaxed">"${esc(r.quote)}"</p>
-          </div>
-        `
-      )
-      .join("");
-  }
-
-  // -------------------- AUTH & CLIENT PORTAL --------------------
-
+  // Auth
   window.openAuthModal = () => {
     const m = document.getElementById("auth-modal");
-    if (!m) return;
     m.classList.remove("hidden");
     m.classList.add("flex");
     renderAuth();
   };
   window.closeAuthModal = () => {
     const m = document.getElementById("auth-modal");
-    if (!m) return;
     m.classList.add("hidden");
     m.classList.remove("flex");
   };
 
   function renderAuth() {
     const body = document.getElementById("auth-body");
-    if (!body) return;
     if (state.user) {
-      const mine = state.bookings.filter((b) => b.client?.userId === state.user.id);
       body.innerHTML = `
-        <div class="space-y-4">
-          <div class="bg-white border border-stone-200 rounded-xl p-4">
-            <div class="font-bold text-[#121417]">${esc(state.user.name || state.user.email)}</div>
-            <div class="text-xs text-stone-500">Role: ${esc(state.user.role)}</div>
+        <div class="space-y-3">
+          <div class="bg-white border rounded-xl p-4 text-xs">
+            <div class="font-bold text-sm">${esc(state.user.name || state.user.email)}</div>
+            <div class="text-stone-500">Role: ${esc(state.user.role)}</div>
           </div>
           <div class="flex gap-2">
             ${isStaff() ? `<button type="button" onclick="closeAuthModal();openAdminModal();" class="flex-1 py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Operations Console</button>` : ""}
             <button type="button" onclick="window.__signOut()" class="flex-1 py-2.5 rounded-xl border border-rose-300 text-rose-700 text-xs font-bold">Sign Out</button>
           </div>
-          <div>
-            <h4 class="font-bold text-xs uppercase tracking-wider text-stone-500 mb-2">Filed Bookings (${mine.length})</h4>
-            <div class="space-y-2 max-h-56 overflow-y-auto">
-              ${
-                mine.length
-                  ? mine.map((b) => `<div class="bg-white border border-stone-200 rounded-xl p-3 text-xs flex justify-between"><span>${esc(b.id)} • ${esc(b.eventDate || "-")} • ${esc(b.status)}</span><span class="font-bold">${money(b.total)}</span></div>`).join("")
-                  : `<p class="text-xs text-stone-500">No bookings linked to this account yet.</p>`
-              }
-            </div>
-          </div>
         </div>
       `;
       return;
     }
-
     body.innerHTML = `
       <form id="portal-login" class="space-y-3">
-        <input name="email" type="email" required placeholder="Email" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-sm" />
-        <input name="password" type="password" required placeholder="Password" class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-white text-sm" />
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold uppercase tracking-[0.14em]">Sign In</button>
+        <input name="email" type="email" required placeholder="Email" class="w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm" />
+        <input name="password" type="password" required placeholder="Password" class="w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Sign In</button>
       </form>
-      <hr class="my-4 border-stone-300" />
+      <hr class="my-4" />
       <form id="portal-register" class="space-y-2.5">
-        <div class="text-xs font-bold text-stone-700">Register Client Account</div>
-        <input name="name" required placeholder="Full name" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs" />
-        <input name="email" type="email" required placeholder="Email" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs" />
-        <input name="phone" placeholder="Phone" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs" />
-        <input name="password" type="password" required placeholder="Password" class="w-full px-3 py-2 rounded-xl border border-stone-300 bg-white text-xs" />
-        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-bold uppercase tracking-[0.14em]">Create Account</button>
+        <div class="text-xs font-bold">Register Client</div>
+        <input name="name" required placeholder="Name" class="w-full px-3 py-2 rounded-xl border bg-white text-xs" />
+        <input name="email" type="email" required placeholder="Email" class="w-full px-3 py-2 rounded-xl border bg-white text-xs" />
+        <input name="phone" placeholder="Phone" class="w-full px-3 py-2 rounded-xl border bg-white text-xs" />
+        <input name="password" type="password" required placeholder="Password" class="w-full px-3 py-2 rounded-xl border bg-white text-xs" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-bold">Create Account</button>
       </form>
     `;
-
-    document.getElementById("portal-login")?.addEventListener("submit", async (e) => {
+    document.getElementById("portal-login").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const email = String(fd.get("email") || "").trim();
-      const password = String(fd.get("password") || "");
-      const res = await api().login(email, password);
-      if (!res || !res.ok) {
-        return alert(
-          res?.offline
-            ? "config.js still has placeholder gasUrl. Paste your /exec Web App URL first."
-            : (res?.error || "Login failed. Check Apps Script deployment access = Anyone.")
-        );
-      }
+      const res = await api().login(String(fd.get("email") || "").trim(), String(fd.get("password") || ""));
+      if (!res?.ok) return alert(res?.error || "Login failed.");
       state.user = res.user;
-      if (res.portal) applyPortal(res.portal);
+      if (res.portal) {
+        state.assets = res.portal.assets || state.assets;
+        state.eventTypes = res.portal.eventTypes || state.eventTypes;
+        state.bookings = res.portal.bookings || state.bookings;
+        state.users = res.portal.users || state.users;
+      }
       saveSession();
       applyBrand();
-      renderAll();
       renderAuth();
     });
-
-    document.getElementById("portal-register")?.addEventListener("submit", async (e) => {
+    document.getElementById("portal-register").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const res = await api().register({
@@ -728,13 +571,7 @@
         phone: String(fd.get("phone") || ""),
         password: String(fd.get("password") || ""),
       });
-      if (!res?.ok) {
-        return alert(
-          res?.offline
-            ? "config.js still has placeholder gasUrl. Paste your /exec Web App URL first."
-            : (res?.error || "Registration failed.")
-        );
-      }
+      if (!res?.ok) return alert(res?.error || "Registration failed.");
       state.user = res.user;
       saveSession();
       applyBrand();
@@ -749,49 +586,38 @@
     renderAuth();
   };
 
-  // -------------------- OPERATIONS CONSOLE --------------------
-
+  // Operations Console
   window.openAdminModal = () => {
     if (!isStaff()) return openAuthModal();
     const m = document.getElementById("admin-modal");
-    const badge = document.getElementById("admin-role-badge");
-    if (badge) badge.textContent = state.user.role.toUpperCase();
+    document.getElementById("admin-role-badge").textContent = state.user.role.toUpperCase();
     m.classList.remove("hidden");
     m.classList.add("flex");
     renderAdminTabs();
     renderAdminBody();
   };
-
   window.closeAdminModal = () => {
     const m = document.getElementById("admin-modal");
-    if (!m) return;
     m.classList.add("hidden");
     m.classList.remove("flex");
   };
 
   function renderAdminTabs() {
-    const wrap = document.getElementById("admin-tabs");
-    if (!wrap) return;
     const tabs = [
-      { id: "productions", label: "Productions" },
-      { id: "yard", label: "Asset Yard" },
-      { id: "bookings", label: "Bookings" },
-      { id: "settings", label: "Brand & Zones" },
+      { id: "bookings", label: "Negotiations & Bookings" },
+      { id: "events", label: "Event Catalog" },
+      { id: "yard", label: "Asset Yard & Units" },
+      { id: "settings", label: "Zones & Brand" },
     ];
     if (isSuperUser()) {
       tabs.push({ id: "users", label: "Users" });
       tabs.push({ id: "snapshots", label: "Snapshots" });
     }
-    wrap.innerHTML = tabs
-      .map(
-        (t) => `<button type="button" onclick="window.__adminTab('${t.id}')" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-left whitespace-nowrap ${
-          state.adminTab === t.id ? "bg-[#121417] text-[#E5C98B]" : "text-stone-700 hover:bg-stone-200"
-        }">${t.label}</button>`
-      )
+    document.getElementById("admin-tabs").innerHTML = tabs
+      .map((t) => `<button type="button" onclick="window.__admTab('${t.id}')" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-left whitespace-nowrap ${state.adminTab === t.id ? "bg-[#121417] text-[#E5C98B]" : "text-stone-700 hover:bg-stone-200"}">${t.label}</button>`)
       .join("");
   }
-
-  window.__adminTab = (t) => {
+  window.__admTab = (t) => {
     state.adminTab = t;
     renderAdminTabs();
     renderAdminBody();
@@ -799,280 +625,173 @@
 
   function renderAdminBody() {
     const el = document.getElementById("admin-content");
-    if (!el) return;
-    if (state.adminTab === "productions") return renderAdminProductions(el);
-    if (state.adminTab === "yard") return renderAdminYard(el);
     if (state.adminTab === "bookings") return renderAdminBookings(el);
+    if (state.adminTab === "events") return renderAdminEvents(el);
+    if (state.adminTab === "yard") return renderAdminYard(el);
     if (state.adminTab === "settings") return renderAdminSettings(el);
     if (state.adminTab === "users" && isSuperUser()) return renderAdminUsers(el);
     if (state.adminTab === "snapshots" && isSuperUser()) return renderAdminSnapshots(el);
   }
 
-  function renderAdminProductions(el) {
-    const editing = state.packages.find((p) => p.id === state.editPkgId) || {};
-    const t0 = editing.tiers?.[0] || { label: "100 Guests", origPrice: 240000, salePrice: 205000, slots: 6 };
-    el.innerHTML = `
-      <form id="adm-pkg-form" class="bg-stone-50 border border-stone-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-        <input name="title" required value="${esc(editing.title || "")}" placeholder="Production title" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="category" value="${esc(editing.category || "Receptions")}" placeholder="Category" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="tierLabel" value="${esc(t0.label)}" placeholder="Tier label" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="origPrice" type="number" value="${Number(t0.origPrice || 0)}" placeholder="Rack / Orig rate" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="salePrice" type="number" value="${Number(t0.salePrice || 0)}" placeholder="Active rate" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="slots" type="number" value="${Number(t0.slots || 6)}" placeholder="Slots" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="tagline" value="${esc(editing.tagline || "")}" placeholder="Tagline / deliverables" class="sm:col-span-2 px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <div class="flex gap-2">
-          <button type="submit" class="flex-1 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">${editing.id ? "Save" : "Add"}</button>
-          ${editing.id ? `<button type="button" onclick="window.__cancelEditPkg()" class="px-3 py-2 rounded-xl border text-xs">Cancel</button>` : ""}
-        </div>
-      </form>
-      <div class="space-y-2">
-        ${state.packages
-          .map(
-            (p) => `<div class="border border-stone-200 rounded-xl p-3 flex items-center justify-between text-xs">
-              <div><span class="font-bold">${esc(p.title)}</span> <span class="text-stone-500">(${esc(p.category)})</span></div>
-              <div class="flex gap-2">
-                <button type="button" onclick="window.__editPkg('${esc(p.id)}')" class="px-2.5 py-1 rounded border">Edit</button>
-                <button type="button" onclick="window.__delPkg('${esc(p.id)}')" class="px-2.5 py-1 rounded border border-rose-300 text-rose-700">Delete</button>
+  function renderAdminBookings(el) {
+    if (!state.bookings.length) return (el.innerHTML = `<p class="text-sm text-stone-500">No bookings yet.</p>`);
+    el.innerHTML = state.bookings
+      .map(
+        (b) => `
+          <div class="border border-stone-200 rounded-xl p-4 mb-3 text-xs space-y-2.5">
+            <div class="flex flex-wrap justify-between gap-2">
+              <div>
+                <span class="font-bold text-sm">${esc(b.id)}</span> • ${esc(b.eventCategory || "")} / ${esc(b.eventName || "")} (${Number(b.guests || 0)} guests)
+                <div class="text-stone-500">Client: ${esc(b.client?.name || "")} (${esc(b.client?.phone || "")}) • Date: ${esc(b.eventDate || "-")}</div>
               </div>
-            </div>`
-          )
-          .join("")}
-      </div>
+              <span class="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold">${esc(b.approvalStatus || "Auto-Quoted")}</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-stone-50 p-2.5 rounded-lg">
+              <div>Subtotal: <b>${money(b.subtotal)}</b></div>
+              <div>Client Ask: <b>-${money(b.requestedDiscount)}</b></div>
+              <div>Zone Fee: <b>${money(b.zoneFee)}</b></div>
+              <div>Final Total: <b>${money(b.finalTotal)}</b></div>
+            </div>
+            ${b.negotiationNote ? `<div class="text-stone-600 italic">Note: "${esc(b.negotiationNote)}"</div>` : ""}
+            <div class="flex flex-wrap gap-2 items-center">
+              <input id="disc-${esc(b.id)}" type="number" value="${Number(b.approvedDiscount || b.requestedDiscount || 0)}" class="w-32 px-2.5 py-1.5 rounded-lg border" placeholder="Approved discount" />
+              <input id="mnote-${esc(b.id)}" value="${esc(b.managerNote || "")}" class="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg border" placeholder="Manager note" />
+              <button type="button" onclick="window.__approveNeg('${esc(b.id)}','Approved','Confirmed')" class="px-3 py-1.5 rounded-lg bg-[#121417] text-[#E5C98B] font-bold">Approve &amp; Confirm</button>
+              <button type="button" onclick="window.__approveNeg('${esc(b.id)}','Countered','Pending Review')" class="px-3 py-1.5 rounded-lg border font-bold">Counter</button>
+              <button type="button" onclick="window.__approveNeg('${esc(b.id)}','Rejected','Cancelled')" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-bold">Reject</button>
+            </div>
+          </div>
+        `
+      )
+      .join("");
+  }
+
+  window.__approveNeg = async (id, approvalStatus, status) => {
+    const approvedDiscount = Number(document.getElementById(`disc-${id}`).value || 0);
+    const managerNote = document.getElementById(`mnote-${id}`).value || "";
+    const res = await api().reviewBookingNegotiation({ id, approvedDiscount, managerNote, approvalStatus, status });
+    if (res?.ok) {
+      const b = state.bookings.find((x) => x.id === id);
+      if (b) {
+        b.approvedDiscount = res.approvedDiscount;
+        b.managerNote = managerNote;
+        b.approvalStatus = approvalStatus;
+        b.status = status;
+        b.finalTotal = res.finalTotal;
+      }
+      renderAdminBody();
+    }
+  };
+
+  function renderAdminEvents(el) {
+    el.innerHTML = `
+      <form id="adm-ev-form" class="flex flex-wrap gap-2 mb-5">
+        <select name="category" class="px-3 py-2 rounded-xl border text-xs bg-white">
+          ${Object.keys(DEFAULT_CATALOG).map((c) => `<option value="${c}">${c}</option>`).join("")}
+        </select>
+        <input name="name" required placeholder="New event type name" class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border text-xs" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Add Event Type</button>
+      </form>
+      <div class="space-y-2">${state.eventTypes
+        .map((e) => `<div class="border rounded-xl p-3 flex justify-between text-xs"><span><b>${esc(e.category)}</b> — ${esc(e.name)}</span><button type="button" onclick="window.__delEv('${esc(e.id)}')" class="text-rose-700 font-bold">Delete</button></div>`)
+        .join("")}</div>
     `;
-    document.getElementById("adm-pkg-form")?.addEventListener("submit", async (e) => {
+    document.getElementById("adm-ev-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const pkg = {
-        id: editing.id || undefined,
-        title: String(fd.get("title") || "").trim(),
-        category: String(fd.get("category") || "Signature").trim(),
-        tagline: String(fd.get("tagline") || "").trim(),
-        coverUrl: editing.coverUrl || "",
-        tiers: [
-          {
-            label: String(fd.get("tierLabel") || "Standard").trim(),
-            origPrice: Number(fd.get("origPrice") || 0),
-            salePrice: Number(fd.get("salePrice") || 0),
-            slots: Number(fd.get("slots") || 6),
-          },
-        ],
-        bundleRule: editing.bundleRule || null,
-        bundledAssets: editing.bundledAssets || [],
-        active: true,
-      };
-      const res = await api().upsertPackage(pkg);
+      const et = { category: String(fd.get("category")), name: String(fd.get("name")).trim(), active: true };
+      const res = await api().upsertEventType(et);
       if (res?.ok) {
-        pkg.id = res.id;
-        const i = state.packages.findIndex((x) => x.id === pkg.id);
-        if (i >= 0) state.packages[i] = pkg;
-        else state.packages.unshift(pkg);
-        state.editPkgId = null;
-        renderAll();
+        state.eventTypes.unshift({ id: res.id, ...et });
+        initCategories();
         renderAdminBody();
       }
     });
   }
-
-  window.__editPkg = (id) => {
-    state.editPkgId = id;
-    renderAdminBody();
-  };
-  window.__cancelEditPkg = () => {
-    state.editPkgId = null;
-    renderAdminBody();
-  };
-  window.__delPkg = async (id) => {
-    const res = await api().deletePackage(id);
+  window.__delEv = async (id) => {
+    const res = await api().deleteEventType(id);
     if (res?.ok) {
-      state.packages = state.packages.filter((x) => x.id !== id);
-      renderAll();
+      state.eventTypes = state.eventTypes.filter((x) => x.id !== id);
+      initCategories();
       renderAdminBody();
     }
   };
 
   function renderAdminYard(el) {
-    const editing = state.assets.find((a) => a.assetId === state.editAssetId) || {};
     el.innerHTML = `
-      <form id="adm-asset-form" class="bg-stone-50 border border-stone-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 mb-6">
-        <input name="name" required value="${esc(editing.name || "")}" placeholder="Asset (e.g. Banquet Tables)" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <select name="category" class="px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white">
-          ${["Tables", "Chairs", "Desks", "Lighting", "Staging"].map((c) => `<option value="${c}" ${editing.category === c ? "selected" : ""}>${c}</option>`).join("")}
+      <form id="adm-asset-form" class="grid grid-cols-1 sm:grid-cols-5 gap-2 mb-5">
+        <input name="name" required placeholder="Asset name" class="px-3 py-2 rounded-xl border text-xs" />
+        <select name="pricingUnit" class="px-3 py-2 rounded-xl border text-xs bg-white">
+          <option value="unit">per unit</option><option value="dozen">per dozen</option><option value="hundred">per 100</option>
         </select>
-        <input name="totalQty" type="number" required value="${Number(editing.totalQty || 0)}" placeholder="Total qty" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="damagedQty" type="number" value="${Number(editing.damagedQty || 0)}" placeholder="Damaged qty" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <select name="condition" class="px-3 py-2 rounded-xl border border-stone-300 text-xs bg-white">
-          ${["Ready", "Repair Queue", "Retired"].map((c) => `<option value="${c}" ${editing.condition === c ? "selected" : ""}>${c}</option>`).join("")}
-        </select>
-        <input name="rentalRate" type="number" value="${Number(editing.rentalRate || 0)}" placeholder="Rate / unit" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="yardZone" value="${esc(editing.yardZone || "Bay A")}" placeholder="Yard bay" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <div class="flex gap-2">
-          <button type="submit" class="flex-1 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">${editing.assetId ? "Save" : "Add"}</button>
-          ${editing.assetId ? `<button type="button" onclick="window.__cancelEditAsset()" class="px-2.5 py-2 rounded-xl border text-xs">X</button>` : ""}
-        </div>
+        <input name="rentalRate" type="number" required placeholder="Rate" class="px-3 py-2 rounded-xl border text-xs" />
+        <input name="totalQty" type="number" required placeholder="Total qty" class="px-3 py-2 rounded-xl border text-xs" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Add Asset</button>
       </form>
-      <div class="overflow-x-auto border border-stone-200 rounded-xl">
-        <table class="w-full text-xs text-left">
-          <thead class="bg-stone-100 text-stone-600">
-            <tr><th class="p-2.5">Asset</th><th class="p-2.5">Bay</th><th class="p-2.5">Total</th><th class="p-2.5">Dmg</th><th class="p-2.5">Ready</th><th class="p-2.5">Actions</th></tr>
-          </thead>
-          <tbody class="divide-y divide-stone-200">
-            ${state.assets
-              .map((a) => {
-                const ready = Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
-                return `<tr>
-                  <td class="p-2.5 font-bold">${esc(a.name)}</td>
-                  <td class="p-2.5">${esc(a.yardZone || "-")}</td>
-                  <td class="p-2.5">${Number(a.totalQty || 0)}</td>
-                  <td class="p-2.5 text-rose-700">${Number(a.damagedQty || 0)}</td>
-                  <td class="p-2.5 text-emerald-800 font-bold">${ready}</td>
-                  <td class="p-2.5 flex flex-wrap gap-1">
-                    <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','totalQty',1)" class="px-2 py-0.5 rounded border">+1</button>
-                    <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','totalQty',-1)" class="px-2 py-0.5 rounded border">-1</button>
-                    <button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','damagedQty',1)" class="px-2 py-0.5 rounded border text-rose-700">+Dmg</button>
-                    <button type="button" onclick="window.__editAsset('${esc(a.assetId)}')" class="px-2 py-0.5 rounded border">Edit</button>
-                    <button type="button" onclick="window.__delAsset('${esc(a.assetId)}')" class="px-2 py-0.5 rounded border text-rose-700">Del</button>
-                  </td>
-                </tr>`;
-              })
-              .join("")}
-          </tbody>
-        </table>
-      </div>
+      <div class="space-y-2">${state.assets
+        .map((a) => `<div class="border rounded-xl p-3 flex justify-between items-center text-xs"><div><b>${esc(a.name)}</b> • ${money(a.rentalRate)}/${esc(a.pricingUnit || "unit")} • Total: ${a.totalQty}</div><div class="flex gap-1"><button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','totalQty',1)" class="px-2 py-1 border rounded">+1</button><button type="button" onclick="window.__adjAsset('${esc(a.assetId)}','damagedQty',1)" class="px-2 py-1 border rounded text-rose-700">+Dmg</button></div></div>`)
+        .join("")}</div>
     `;
-    document.getElementById("adm-asset-form")?.addEventListener("submit", async (e) => {
+    document.getElementById("adm-asset-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const totalQty = Number(fd.get("totalQty") || 0);
-      const damagedQty = Number(fd.get("damagedQty") || 0);
       const asset = {
-        assetId: editing.assetId || undefined,
-        name: String(fd.get("name") || "").trim(),
-        category: String(fd.get("category") || "Tables"),
-        totalQty,
-        damagedQty,
-        availableQty: Math.max(0, totalQty - damagedQty),
-        condition: String(fd.get("condition") || "Ready"),
+        name: String(fd.get("name")).trim(),
+        category: "Custom",
+        pricingUnit: String(fd.get("pricingUnit")),
         rentalRate: Number(fd.get("rentalRate") || 0),
-        yardZone: String(fd.get("yardZone") || "Bay A").trim(),
-        notes: editing.notes || "",
+        totalQty: Number(fd.get("totalQty") || 0),
+        damagedQty: 0,
+        condition: "Ready",
+        yardZone: "Bay A",
       };
       const res = await api().upsertAsset(asset);
       if (res?.ok) {
         asset.assetId = res.assetId;
-        const i = state.assets.findIndex((x) => x.assetId === asset.assetId);
-        if (i >= 0) state.assets[i] = asset;
-        else state.assets.unshift(asset);
-        state.editAssetId = null;
-        renderAll();
+        state.assets.unshift(asset);
+        window.__recalcAll();
+        renderYardRef();
         renderAdminBody();
       }
     });
   }
-
-  window.__editAsset = (id) => {
-    state.editAssetId = id;
-    renderAdminBody();
-  };
-  window.__cancelEditAsset = () => {
-    state.editAssetId = null;
-    renderAdminBody();
-  };
   window.__adjAsset = async (assetId, field, delta) => {
     const res = await api().adjustAssetStock(assetId, field, delta);
     if (res?.ok) {
       const a = state.assets.find((x) => x.assetId === assetId);
-      if (a) {
-        a[field] = Math.max(0, Number(a[field] || 0) + delta);
-        a.availableQty = Math.max(0, Number(a.totalQty || 0) - Number(a.damagedQty || 0));
-      }
-      renderAll();
+      if (a) a[field] = Math.max(0, Number(a[field] || 0) + delta);
       renderAdminBody();
-    }
-  };
-  window.__delAsset = async (assetId) => {
-    const res = await api().deleteAsset(assetId);
-    if (res?.ok) {
-      state.assets = state.assets.filter((x) => x.assetId !== assetId);
-      renderAll();
-      renderAdminBody();
-    }
-  };
-
-  function renderAdminBookings(el) {
-    if (!state.bookings.length) {
-      el.innerHTML = `<p class="text-sm text-stone-500">No bookings filed yet.</p>`;
-      return;
-    }
-    el.innerHTML = `<div class="space-y-2.5">${state.bookings
-      .map(
-        (b) => `<div class="border border-stone-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div>
-            <div class="font-bold">${esc(b.id)} — ${esc(b.client?.name || "Client")}</div>
-            <div class="text-stone-500">Event Date: ${esc(b.eventDate || "-")} • Total: ${money(b.total)}</div>
-          </div>
-          <select onchange="window.__bookingStatus('${esc(b.id)}',this.value)" class="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white">
-            ${["Pending Review", "Confirmed", "Dispatched", "Completed", "Cancelled"]
-              .map((st) => `<option value="${st}" ${b.status === st ? "selected" : ""}>${st}</option>`)
-              .join("")}
-          </select>
-        </div>`
-      )
-      .join("")}</div>`;
-  }
-
-  window.__bookingStatus = async (id, status) => {
-    const res = await api().updateBookingStatus(id, status);
-    if (res?.ok) {
-      const b = state.bookings.find((x) => x.id === id);
-      if (b) b.status = status;
     }
   };
 
   function renderAdminSettings(el) {
     el.innerHTML = `
-      <form id="adm-settings-form" class="space-y-3 max-w-xl">
-        <input name="brandName" value="${esc(state.settings.brandName || "")}" placeholder="Brand Name" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="areasCovered" value="${esc(state.settings.areasCovered || "")}" placeholder="Zones (comma separated)" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <input name="whatsapp" value="${esc(state.settings.whatsapp || "")}" placeholder="WhatsApp number" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        <div class="grid grid-cols-2 gap-3">
-          <input name="coreZoneFee" type="number" value="${Number(state.settings.coreZoneFee || 0)}" placeholder="Core Zone Fee" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-          <input name="outskirtsZoneFee" type="number" value="${Number(state.settings.outskirtsZoneFee || 8500)}" placeholder="Outskirts Fee" class="px-3 py-2 rounded-xl border border-stone-300 text-xs" />
-        </div>
-        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Save Settings</button>
+      <form id="adm-set-form" class="space-y-3 max-w-lg">
+        <input name="brandName" value="${esc(state.settings.brandName)}" class="w-full px-3 py-2 rounded-xl border text-xs" />
+        <input name="whatsapp" value="${esc(state.settings.whatsapp)}" class="w-full px-3 py-2 rounded-xl border text-xs" />
+        <input name="outskirtsZoneFee" type="number" value="${Number(state.settings.outskirtsZoneFee || 8500)}" class="w-full px-3 py-2 rounded-xl border text-xs" />
+        <button type="submit" class="px-4 py-2 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Save</button>
       </form>
     `;
-    document.getElementById("adm-settings-form")?.addEventListener("submit", async (e) => {
+    document.getElementById("adm-set-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const next = {
-        brandName: String(fd.get("brandName") || ""),
-        areasCovered: String(fd.get("areasCovered") || ""),
-        whatsapp: String(fd.get("whatsapp") || ""),
-        coreZoneFee: Number(fd.get("coreZoneFee") || 0),
-        outskirtsZoneFee: Number(fd.get("outskirtsZoneFee") || 8500),
-      };
+      const next = { brandName: String(fd.get("brandName")), whatsapp: String(fd.get("whatsapp")), outskirtsZoneFee: Number(fd.get("outskirtsZoneFee") || 8500) };
       const res = await api().saveSettings(next);
       if (res?.ok) {
         state.settings = { ...state.settings, ...next };
         applyBrand();
-        alert("Settings saved.");
+        window.__renderSummary();
+        alert("Saved.");
       }
     });
   }
 
   function renderAdminUsers(el) {
-    el.innerHTML = `<div class="space-y-2">${state.users
-      .map(
-        (u) => `<div class="border border-stone-200 rounded-xl p-3 flex items-center justify-between text-xs">
-          <div><span class="font-bold">${esc(u.name || u.email)}</span> <span class="text-stone-500">(${esc(u.role)})</span></div>
-          <button type="button" onclick="window.__toggleUser('${esc(u.id)}')" class="px-3 py-1 rounded border ${
-            u.active === false ? "border-emerald-300 text-emerald-800" : "border-rose-300 text-rose-700"
-          }">${u.active === false ? "Enable" : "Disable"}</button>
-        </div>`
-      )
-      .join("")}</div>`;
+    el.innerHTML = state.users
+      .map((u) => `<div class="border rounded-xl p-3 mb-2 flex justify-between text-xs"><span><b>${esc(u.name || u.email)}</b> (${esc(u.role)})</span><button type="button" onclick="window.__toggleUser('${esc(u.id)}')" class="px-3 py-1 border rounded">${u.active === false ? "Enable" : "Disable"}</button></div>`)
+      .join("");
   }
-
   window.__toggleUser = async (id) => {
     const res = await api().toggleUserActive(id);
     if (res?.ok) {
@@ -1084,52 +803,26 @@
 
   function renderAdminSnapshots(el) {
     el.innerHTML = `
-      <div class="space-y-4 max-w-xl">
-        <div class="flex flex-wrap gap-2">
-          <button type="button" onclick="window.__dlSnap()" class="px-4 py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Export JSON Snapshot</button>
-          <button type="button" onclick="window.__wipeSnap()" class="px-4 py-2.5 rounded-xl border border-rose-300 text-rose-700 text-xs font-bold">Reset Portal Data</button>
-        </div>
-        <div>
-          <label class="block text-xs font-bold mb-1">Restore JSON Snapshot</label>
-          <input type="file" accept="application/json" onchange="window.__ulSnap(this)" class="text-xs" />
-        </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="window.__dlSnap()" class="px-4 py-2.5 rounded-xl bg-[#121417] text-[#E5C98B] text-xs font-bold">Export JSON</button>
+        <button type="button" onclick="window.__wipeSnap()" class="px-4 py-2.5 rounded-xl border border-rose-300 text-rose-700 text-xs font-bold">Reset Store</button>
       </div>
     `;
   }
-
   window.__dlSnap = async () => {
     const res = await api().backupStore();
-    const snap = res?.snapshot || { packages: state.packages, assets: state.assets, bookings: state.bookings, reviews: state.reviews };
+    const snap = res?.snapshot || { eventTypes: state.eventTypes, assets: state.assets, bookings: state.bookings, reviews: state.reviews };
     const blob = new Blob([JSON.stringify(snap, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url;
+    a.href = URL.createObjectURL(blob);
     a.download = `halvi-events-os-${Date.now()}.json`;
     a.click();
-    URL.revokeObjectURL(url);
   };
-
-  window.__ulSnap = async (input) => {
-    const f = input.files?.[0];
-    if (!f) return;
-    const snap = JSON.parse(await f.text());
-    const res = await api().restoreStore(snap);
-    if (res?.ok) {
-      applyPortal(snap);
-      renderAll();
-      alert("Snapshot restored.");
-    }
-  };
-
   window.__wipeSnap = async () => {
-    if (!confirm("Reset productions, asset yard, bookings, and reviews?")) return;
+    if (!confirm("Reset store?")) return;
     const res = await api().resetStore();
     if (res?.ok) {
-      state.packages = [];
-      state.assets = [];
       state.bookings = [];
-      state.reviews = [];
-      renderAll();
       renderAdminBody();
     }
   };
