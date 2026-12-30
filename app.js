@@ -70,10 +70,17 @@
     cfgStep: 1,
     eventTypes: [],
     editingEventId: null,
+    editingBuiltInKey: null, // "Category::Name"
     hiddenBuiltInEvents: [],
+    evFilterCategory: "All",
+    evFilterSource: "All", // All | custom | builtin | hidden
+    evSearch: "",
     assets: DEFAULT_ASSETS.slice(),
     editingAssetId: null,
     bookings: [],
+    orderStatusFilter: "All",
+    orderApprovalFilter: "All",
+    orderSearch: "",
     users: [],
     settings: {
       brandName: cfg().brandName || "Halvi Events & Gatherings",
@@ -110,10 +117,10 @@
   const isSuperUser = () => state.user && state.user.role === "superuser";
 
   function saveSession() {
-    try { sessionStorage.setItem(cfg().sessionStorageKey || "halvi_events_os_session_v6", JSON.stringify({ user: state.user })); } catch (_) {}
+    try { sessionStorage.setItem(cfg().sessionStorageKey || "halvi_events_os_session_v7", JSON.stringify({ user: state.user })); } catch (_) {}
   }
   function loadSession() {
-    try { const raw = sessionStorage.getItem(cfg().sessionStorageKey || "halvi_events_os_session_v6"); if (raw) state.user = JSON.parse(raw).user || null; } catch (_) {}
+    try { const raw = sessionStorage.getItem(cfg().sessionStorageKey || "halvi_events_os_session_v7"); if (raw) state.user = JSON.parse(raw).user || null; } catch (_) {}
   }
 
   function normalizeAsset(a, idx = 0) {
@@ -144,7 +151,15 @@
     if (Array.isArray(res.users)) state.users = res.users;
     if (res.settings) {
       state.settings = { ...state.settings, ...res.settings };
-      if (Array.isArray(res.settings._hiddenBuiltInEvents)) state.hiddenBuiltInEvents = res.settings._hiddenBuiltInEvents;
+      if (res.settings._hiddenBuiltInEvents) {
+        try {
+          state.hiddenBuiltInEvents = Array.isArray(res.settings._hiddenBuiltInEvents)
+            ? res.settings._hiddenBuiltInEvents
+            : JSON.parse(res.settings._hiddenBuiltInEvents || "[]");
+        } catch (_) {
+          state.hiddenBuiltInEvents = [];
+        }
+      }
     }
   }
 
@@ -296,6 +311,10 @@
     state.eventTypes.filter((e) => e.active !== false).forEach((e) => {
       const cat = e.category || "Celebration";
       map[cat] = map[cat] || [];
+      if (e.preset && e.preset.replacesBuiltIn) {
+        const idx = map[cat].indexOf(e.preset.replacesBuiltIn);
+        if (idx >= 0) map[cat].splice(idx, 1);
+      }
       if (!map[cat].includes(e.name)) map[cat].push(e.name);
     });
     return map;
@@ -431,8 +450,8 @@
         zoneFee, finalTotal: Math.max(0, subtotal - requestedDiscount + zoneFee),
       };
       const res = await api().createBooking(booking);
-      if (res && res.ok) { state.bookings.unshift({ id: res.id, ...booking }); e.target.reset(); alert(`Sent for manager approval (${res.id}).`); }
-      else alert(res?.error || "Could not submit brief.");
+      if (res && res.ok) { state.bookings.unshift({ id: res.id, ...booking }); e.target.reset(); alert(`Order sent for approval (${res.id}).`); }
+      else alert(res?.error || "Could not submit order.");
     });
   }
 
@@ -468,9 +487,11 @@
   window.closeAdminModal = () => { const m = document.getElementById("admin-modal"); m.classList.add("hidden"); m.classList.remove("flex"); };
 
   function renderAdminTabs() {
+    const pendingNeg = state.bookings.filter((b) => b.approvalStatus === "Negotiation Pending").length;
     const tabs = [
       { id: "packages", label: "Event Cards (1/2/3)" },
-      { id: "bookings", label: "Negotiations" },
+      { id: "orders", label: `Orders (${state.bookings.length})` },
+      { id: "bookings", label: `Negotiations${pendingNeg ? ` (${pendingNeg})` : ""}` },
       { id: "events", label: "Event Catalog" },
       { id: "yard", label: "Asset Yard" },
       { id: "settings", label: "Settings & Brand" },
@@ -483,12 +504,79 @@
   function renderAdminBody() {
     const el = document.getElementById("admin-content");
     if (state.adminTab === "packages") return renderAdminPackages(el);
+    if (state.adminTab === "orders") return renderAdminOrders(el);
     if (state.adminTab === "bookings") return renderAdminBookings(el);
     if (state.adminTab === "events") return renderAdminEvents(el);
     if (state.adminTab === "yard") return renderAdminYard(el);
     if (state.adminTab === "settings") return renderAdminSettings(el);
     if (state.adminTab === "users" && isSuperUser()) return renderAdminUsers(el);
   }
+
+  function renderAdminOrders(el) {
+    const q = state.orderSearch.trim().toLowerCase();
+    const filtered = state.bookings.filter((b) => {
+      if (state.orderStatusFilter !== "All" && (b.status || "Pending Review") !== state.orderStatusFilter) return false;
+      if (state.orderApprovalFilter !== "All" && (b.approvalStatus || "Auto-Quoted") !== state.orderApprovalFilter) return false;
+      if (!q) return true;
+      const hay = `${b.id} ${b.eventName} ${b.packageLabel} ${b.client?.name || ""} ${b.client?.phone || ""} ${b.client?.venue || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    const totalRev = filtered.reduce((s, b) => s + num(b.finalTotal), 0);
+
+    el.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex flex-wrap gap-2 text-xs">
+          <input value="${esc(state.orderSearch)}" oninput="window.__setOrderSearch(this.value)" placeholder="Search ID, client, phone, venue..." class="px-3 py-2 border rounded-xl w-60" />
+          <select onchange="window.__setOrderStatusFilter(this.value)" class="px-3 py-2 border rounded-xl bg-white">
+            ${["All", "Pending Review", "Confirmed", "In Progress", "Completed", "Cancelled"].map((s) => `<option value="${s}" ${state.orderStatusFilter === s ? "selected" : ""}>Status: ${s}</option>`).join("")}
+          </select>
+          <select onchange="window.__setOrderApprovalFilter(this.value)" class="px-3 py-2 border rounded-xl bg-white">
+            ${["All", "Auto-Quoted", "Negotiation Pending", "Approved", "Rejected"].map((s) => `<option value="${s}" ${state.orderApprovalFilter === s ? "selected" : ""}>Approval: ${s}</option>`).join("")}
+          </select>
+        </div>
+        <div class="text-xs font-extrabold bg-[#F7F4EE] border px-3.5 py-2 rounded-xl">
+          ${filtered.length} Orders • ${money(totalRev)}
+        </div>
+      </div>
+
+      ${!filtered.length ? `<p class="text-sm text-stone-500">No matching orders.</p>` : filtered.map((b) => `
+        <div class="border rounded-2xl p-4 mb-3 text-xs space-y-2.5 bg-white">
+          <div class="flex flex-wrap justify-between items-start gap-2">
+            <div>
+              <div class="font-bold text-sm">${esc(b.id)} — ${esc(b.packageLabel || b.eventName)} <span class="text-stone-400 font-normal">(${esc(b.eventCategory || "")})</span></div>
+              <div class="text-stone-500 mt-0.5">Client: <b>${esc(b.client?.name || "—")}</b> • ${esc(b.client?.phone || "—")} • Date: <b>${esc(b.eventDate || "TBD")}</b> • Guests: <b>${num(b.guests)}</b></div>
+              <div class="text-stone-500">Venue: ${esc(b.client?.venue || "—")}</div>
+            </div>
+            <div class="flex gap-1.5">
+              <span class="px-2.5 py-1 rounded-full font-bold bg-stone-100">${esc(b.status || "Pending Review")}</span>
+              <span class="px-2.5 py-1 rounded-full font-bold ${b.approvalStatus === "Approved" ? "bg-emerald-100 text-emerald-800" : b.approvalStatus === "Rejected" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}">${esc(b.approvalStatus || "Auto-Quoted")}</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-4 border-t pt-2">
+            <span>Subtotal: <b>${money(b.subtotal)}</b></span>
+            <span>Zone Fee: <b>${money(b.zoneFee)}</b></span>
+            <span>Req Disc: <b>-${money(b.requestedDiscount)}</b></span>
+            <span>Approved Disc: <b>-${money(b.approvedDiscount)}</b></span>
+            <span class="text-sm font-extrabold text-[#121417]">Final: ${money(b.finalTotal)}</span>
+          </div>
+          ${b.negotiationNote ? `<div class="bg-stone-50 border rounded-lg px-3 py-1.5 text-stone-600">Note: ${esc(b.negotiationNote)}</div>` : ""}
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            ${["Confirmed", "In Progress", "Completed", "Cancelled"].map((st) => `
+              <button type="button" onclick="window.__setOrderStatus('${esc(b.id)}','${st}')" class="px-3 py-1 rounded-lg border font-bold ${b.status === st ? "bg-[#121417] text-[#E5C98B]" : "hover:bg-stone-100"}">${st}</button>
+            `).join("")}
+          </div>
+        </div>
+      `).join("")}
+    `;
+  }
+  window.__setOrderSearch = (v) => { state.orderSearch = v; renderAdminBody(); };
+  window.__setOrderStatusFilter = (v) => { state.orderStatusFilter = v; renderAdminBody(); };
+  window.__setOrderApprovalFilter = (v) => { state.orderApprovalFilter = v; renderAdminBody(); };
+  window.__setOrderStatus = async (id, status) => {
+    const res = await api().updateBookingStatus(id, status);
+    if (res?.ok) { const b = state.bookings.find((x) => x.id === id); if (b) b.status = status; renderAdminTabs(); renderAdminBody(); }
+  };
 
   function renderAdminPackages(el) {
     el.innerHTML = state.eventPackages.map((p) => {
@@ -528,76 +616,161 @@
   };
 
   function renderAdminBookings(el) {
-    if (!state.bookings.length) return (el.innerHTML = `<p class="text-sm text-stone-500">No bookings yet.</p>`);
-    el.innerHTML = state.bookings.map((b) => `<div class="border rounded-xl p-4 mb-3 text-xs space-y-2"><div class="flex justify-between"><b>${esc(b.id)} — ${esc(b.packageLabel || b.eventName)}</b><span class="font-bold text-amber-800">${esc(b.approvalStatus)}</span></div><div>Subtotal: <b>${money(b.subtotal)}</b> • Ask: <b>-${money(b.requestedDiscount)}</b> • Final: <b>${money(b.finalTotal)}</b></div><div class="flex gap-2"><input id="disc-${esc(b.id)}" type="number" value="${num(b.approvedDiscount || b.requestedDiscount)}" class="w-28 px-2 py-1 border rounded" /><input id="mnote-${esc(b.id)}" value="${esc(b.managerNote || "")}" class="flex-1 px-2 py-1 border rounded" placeholder="Manager note" /><button type="button" onclick="window.__approveNeg('${esc(b.id)}','Approved','Confirmed')" class="px-3 py-1 rounded bg-[#121417] text-[#E5C98B] font-bold">Approve</button></div></div>`).join("");
+    const list = state.bookings.filter((b) => num(b.requestedDiscount) > 0 || b.approvalStatus === "Negotiation Pending");
+    if (!list.length) return (el.innerHTML = `<p class="text-sm text-stone-500">No negotiation requests right now. Check the <b>Orders</b> tab for all bookings.</p>`);
+    el.innerHTML = list.map((b) => `<div class="border rounded-xl p-4 mb-3 text-xs space-y-2"><div class="flex justify-between"><b>${esc(b.id)} — ${esc(b.packageLabel || b.eventName)}</b><span class="font-bold text-amber-800">${esc(b.approvalStatus)}</span></div><div>Subtotal: <b>${money(b.subtotal)}</b> • Ask: <b>-${money(b.requestedDiscount)}</b> • Final: <b>${money(b.finalTotal)}</b></div><div class="flex gap-2"><input id="disc-${esc(b.id)}" type="number" value="${num(b.approvedDiscount || b.requestedDiscount)}" class="w-28 px-2 py-1 border rounded" /><input id="mnote-${esc(b.id)}" value="${esc(b.managerNote || "")}" class="flex-1 px-2 py-1 border rounded" placeholder="Manager note" /><button type="button" onclick="window.__approveNeg('${esc(b.id)}','Approved','Confirmed')" class="px-3 py-1 rounded bg-[#121417] text-[#E5C98B] font-bold">Approve</button><button type="button" onclick="window.__approveNeg('${esc(b.id)}','Rejected','Pending Review')" class="px-3 py-1 rounded border border-rose-300 text-rose-700 font-bold">Reject</button></div></div>`).join("");
   }
   window.__approveNeg = async (id, approvalStatus, status) => {
-    const approvedDiscount = num(document.getElementById(`disc-${id}`).value);
+    const approvedDiscount = approvalStatus === "Rejected" ? 0 : num(document.getElementById(`disc-${id}`).value);
     const managerNote = document.getElementById(`mnote-${id}`).value || "";
     const res = await api().reviewBookingNegotiation({ id, approvedDiscount, managerNote, approvalStatus, status });
-    if (res?.ok) { const b = state.bookings.find((x) => x.id === id); if (b) { b.approvedDiscount = res.approvedDiscount; b.managerNote = managerNote; b.approvalStatus = approvalStatus; b.status = status; b.finalTotal = res.finalTotal; } renderAdminBody(); }
+    if (res?.ok) { const b = state.bookings.find((x) => x.id === id); if (b) { b.approvedDiscount = res.approvedDiscount; b.managerNote = managerNote; b.approvalStatus = approvalStatus; b.status = status; b.finalTotal = res.finalTotal; } renderAdminTabs(); renderAdminBody(); }
   };
 
   function renderAdminEvents(el) {
-    const editing = state.editingEventId ? state.eventTypes.find((e) => e.id === state.editingEventId) : null;
-    const customList = state.eventTypes;
-    const defaultRows = Object.entries(DEFAULT_CATALOG).flatMap(([category, names]) =>
-      names.map((name) => ({ category, name, hidden: state.hiddenBuiltInEvents.includes(`${category}::${name}`) }))
+    const editingCustom = state.editingEventId ? state.eventTypes.find((e) => e.id === state.editingEventId) : null;
+    let editingBuiltIn = null;
+    if (state.editingBuiltInKey) {
+      const [cat, name] = state.editingBuiltInKey.split("::");
+      editingBuiltIn = { category: cat, name };
+    }
+
+    const customRows = state.eventTypes.map((e) => ({
+      kind: "custom",
+      id: e.id,
+      key: `custom::${e.id}`,
+      category: e.category || "Celebration",
+      name: e.name,
+      hidden: e.active === false,
+      replacesBuiltIn: e.preset?.replacesBuiltIn || "",
+    }));
+
+    const builtInRows = Object.entries(DEFAULT_CATALOG).flatMap(([category, names]) =>
+      names.map((name) => {
+        const key = `${category}::${name}`;
+        const override = state.eventTypes.find((e) => e.preset && e.preset.replacesBuiltIn === key);
+        return {
+          kind: "builtin",
+          id: override ? override.id : null,
+          key,
+          category: override ? override.category : category,
+          name: override ? override.name : name,
+          originalName: name,
+          originalCategory: category,
+          hasOverride: Boolean(override),
+          hidden: state.hiddenBuiltInEvents.includes(key),
+        };
+      })
     );
 
+    const allRows = [...customRows, ...builtInRows].filter((r) => {
+      if (state.evFilterCategory !== "All" && r.category !== state.evFilterCategory) return false;
+      if (state.evFilterSource === "custom" && r.kind !== "custom") return false;
+      if (state.evFilterSource === "builtin" && r.kind !== "builtin") return false;
+      if (state.evFilterSource === "hidden" && !r.hidden) return false;
+      if (state.evSearch.trim()) {
+        const q = state.evSearch.trim().toLowerCase();
+        if (!`${r.name} ${r.category}`.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    });
+
+    const formCategory = editingCustom?.category || editingBuiltIn?.category || "Celebration";
+    const formName = editingCustom?.name || editingBuiltIn?.name || "";
+    const isEditing = Boolean(editingCustom || editingBuiltIn);
+
     el.innerHTML = `
-      <form id="adm-ev-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-5 bg-stone-50 p-3.5 rounded-xl border text-xs">
+      <form id="adm-ev-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-4 bg-stone-50 p-3.5 rounded-xl border text-xs">
         <div>
           <label class="block font-bold mb-1">Category</label>
           <select name="category" class="w-full px-3 py-2 border rounded-xl bg-white">
-            ${Object.keys(DEFAULT_CATALOG).map((c) => `<option value="${esc(c)}" ${editing?.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+            ${Object.keys(DEFAULT_CATALOG).map((c) => `<option value="${esc(c)}" ${formCategory === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
           </select>
         </div>
         <div class="sm:col-span-2">
-          <label class="block font-bold mb-1">Event Type Name</label>
-          <input name="name" required value="${esc(editing?.name || "")}" placeholder="e.g. Dawat-e-Walima, Sports Gala" class="w-full px-3 py-2 border rounded-xl bg-white" />
+          <label class="block font-bold mb-1">Event Type Name ${editingBuiltIn ? `(Editing built-in: ${esc(editingBuiltIn.name)})` : ""}</label>
+          <input name="name" required value="${esc(formName)}" placeholder="e.g. Dawat-e-Walima, Sports Gala" class="w-full px-3 py-2 border rounded-xl bg-white" />
         </div>
         <div class="flex items-end gap-1.5">
-          <button class="flex-1 px-4 py-2 rounded-xl bg-[#121417] text-[#E5C98B] font-bold">${editing ? "Update" : "Add"}</button>
-          ${editing ? `<button type="button" onclick="window.__cancelEditEv()" class="px-3 py-2 rounded-xl border bg-white">Cancel</button>` : ""}
+          <button class="flex-1 px-4 py-2 rounded-xl bg-[#121417] text-[#E5C98B] font-bold">${isEditing ? "Update" : "Add"}</button>
+          ${isEditing ? `<button type="button" onclick="window.__cancelEditEv()" class="px-3 py-2 rounded-xl border bg-white">Cancel</button>` : ""}
         </div>
       </form>
 
-      <div class="text-[11px] font-bold uppercase text-stone-500 mb-2">Custom Event Types (${customList.length})</div>
-      <div class="space-y-2 mb-6">
-        ${customList.length ? customList.map((e) => `
-          <div class="border rounded-xl p-3 text-xs flex flex-wrap justify-between items-center gap-2">
-            <div>
-              <b>${esc(e.category)}</b> — ${esc(e.name)}
-              <span class="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${e.active === false ? "bg-stone-200 text-stone-600" : "bg-emerald-100 text-emerald-800"}">${e.active === false ? "Disabled" : "Active"}</span>
-            </div>
-            <div class="flex gap-1.5">
-              <button type="button" onclick="window.__editEv('${esc(e.id)}')" class="px-2.5 py-1 border rounded font-bold">Edit</button>
-              <button type="button" onclick="window.__toggleEv('${esc(e.id)}')" class="px-2.5 py-1 border rounded font-bold">${e.active === false ? "Enable" : "Disable"}</button>
-              <button type="button" onclick="window.__delEv('${esc(e.id)}')" class="px-2.5 py-1 border border-rose-300 text-rose-700 rounded font-bold">Delete</button>
-            </div>
-          </div>
-        `).join("") : `<div class="text-xs text-stone-400">No custom event types yet.</div>`}
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4 text-xs">
+        <div class="flex flex-wrap gap-1.5">
+          ${["All", ...Object.keys(DEFAULT_CATALOG)].map((c) => `
+            <button type="button" onclick="window.__setEvCatFilter('${esc(c)}')" class="px-3 py-1.5 rounded-full font-bold ${state.evFilterCategory === c ? "bg-[#121417] text-[#E5C98B]" : "bg-stone-100 hover:bg-stone-200"}">${esc(c)}</button>
+          `).join("")}
+        </div>
+        <div class="flex gap-2">
+          <select onchange="window.__setEvSourceFilter(this.value)" class="px-3 py-1.5 border rounded-xl bg-white">
+            <option value="All" ${state.evFilterSource === "All" ? "selected" : ""}>All Types</option>
+            <option value="custom" ${state.evFilterSource === "custom" ? "selected" : ""}>Custom Only</option>
+            <option value="builtin" ${state.evFilterSource === "builtin" ? "selected" : ""}>Built-in Only</option>
+            <option value="hidden" ${state.evFilterSource === "hidden" ? "selected" : ""}>Hidden Only</option>
+          </select>
+          <input value="${esc(state.evSearch)}" oninput="window.__setEvSearch(this.value)" placeholder="Search event..." class="px-3 py-1.5 border rounded-xl w-44" />
+        </div>
       </div>
 
-      <div class="text-[11px] font-bold uppercase text-stone-500 mb-2">Built-in Catalog (${defaultRows.length})</div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        ${defaultRows.map((r) => `
-          <div class="border border-stone-200 bg-white rounded-xl px-3 py-2 text-xs flex justify-between items-center gap-2">
-            <div><span class="font-semibold ${r.hidden ? "line-through text-stone-400" : ""}">${esc(r.name)}</span> <span class="text-stone-400">• ${esc(r.category)}</span></div>
-            <button type="button" onclick="window.__toggleBuiltInEv('${esc(r.category)}','${esc(r.name)}')" class="px-2.5 py-1 border rounded font-bold ${r.hidden ? "text-emerald-700" : "text-rose-700"}">${r.hidden ? "Show" : "Hide"}</button>
+      <div class="space-y-2">
+        ${allRows.length ? allRows.map((r) => `
+          <div class="border rounded-xl p-3 text-xs flex flex-wrap justify-between items-center gap-2 bg-white">
+            <div>
+              <b class="${r.hidden ? "line-through text-stone-400" : ""}">${esc(r.name)}</b>
+              <span class="text-stone-500">• ${esc(r.category)}</span>
+              <span class="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${r.kind === "custom" ? "bg-[#C8A252]/20 text-[#8C6A23]" : "bg-stone-100 text-stone-600"}">${r.kind === "custom" ? "Custom" : "Built-in"}</span>
+              ${r.hidden ? `<span class="ml-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">Hidden</span>` : ""}
+            </div>
+            <div class="flex gap-1.5">
+              ${r.kind === "custom" ? `
+                <button type="button" onclick="window.__editEv('${esc(r.id)}')" class="px-2.5 py-1 border rounded font-bold">Edit</button>
+                <button type="button" onclick="window.__toggleEv('${esc(r.id)}')" class="px-2.5 py-1 border rounded font-bold">${r.hidden ? "Enable" : "Disable"}</button>
+                <button type="button" onclick="window.__delEv('${esc(r.id)}')" class="px-2.5 py-1 border border-rose-300 text-rose-700 rounded font-bold">Delete</button>
+              ` : `
+                <button type="button" onclick="window.__editBuiltInEv('${esc(r.originalCategory)}','${esc(r.originalName)}')" class="px-2.5 py-1 border rounded font-bold">Edit</button>
+                <button type="button" onclick="window.__toggleBuiltInEv('${esc(r.originalCategory)}','${esc(r.originalName)}')" class="px-2.5 py-1 border rounded font-bold ${r.hidden ? "text-emerald-700" : "text-rose-700"}">${r.hidden ? "Show" : "Hide"}</button>
+                ${r.hasOverride ? `<button type="button" onclick="window.__delEv('${esc(r.id)}')" class="px-2.5 py-1 border rounded text-stone-600 font-bold">Reset</button>` : ""}
+              `}
+            </div>
           </div>
-        `).join("")}
+        `).join("") : `<div class="text-xs text-stone-400">No events match filter.</div>`}
       </div>
     `;
 
     document.getElementById("adm-ev-form").addEventListener("submit", async (e) => {
       e.preventDefault(); const fd = new FormData(e.target);
+      const category = String(fd.get("category"));
+      const name = String(fd.get("name")).trim();
+
+      if (editingBuiltIn) {
+        const existingOverride = state.eventTypes.find((x) => x.preset && x.preset.replacesBuiltIn === state.editingBuiltInKey);
+        const et = {
+          id: existingOverride?.id || "",
+          category,
+          name,
+          preset: { replacesBuiltIn: state.editingBuiltInKey },
+          active: true,
+        };
+        const res = await api().upsertEventType(et);
+        if (res?.ok) {
+          et.id = res.id || et.id;
+          const idx = state.eventTypes.findIndex((x) => x.id === et.id);
+          if (idx >= 0) state.eventTypes[idx] = et;
+          else state.eventTypes.unshift(et);
+          state.editingBuiltInKey = null;
+          initCategories(); renderAdminBody();
+        }
+        return;
+      }
+
       const et = {
-        id: editing?.id || "",
-        category: String(fd.get("category")),
-        name: String(fd.get("name")).trim(),
-        active: editing?.active !== false,
+        id: editingCustom?.id || "",
+        category,
+        name,
+        preset: editingCustom?.preset || {},
+        active: editingCustom?.active !== false,
       };
       const res = await api().upsertEventType(et);
       if (res?.ok) {
@@ -610,8 +783,12 @@
       }
     });
   }
-  window.__editEv = (id) => { state.editingEventId = id; renderAdminBody(); };
-  window.__cancelEditEv = () => { state.editingEventId = null; renderAdminBody(); };
+  window.__setEvCatFilter = (c) => { state.evFilterCategory = c; renderAdminBody(); };
+  window.__setEvSourceFilter = (s) => { state.evFilterSource = s; renderAdminBody(); };
+  window.__setEvSearch = (q) => { state.evSearch = q; renderAdminBody(); };
+  window.__editEv = (id) => { state.editingBuiltInKey = null; state.editingEventId = id; renderAdminBody(); };
+  window.__editBuiltInEv = (cat, name) => { state.editingEventId = null; state.editingBuiltInKey = `${cat}::${name}`; renderAdminBody(); };
+  window.__cancelEditEv = () => { state.editingEventId = null; state.editingBuiltInKey = null; renderAdminBody(); };
   window.__toggleEv = async (id) => {
     const et = state.eventTypes.find((x) => x.id === id);
     if (!et) return;
@@ -620,7 +797,7 @@
     if (res?.ok) { et.active = nextActive; initCategories(); renderAdminBody(); }
   };
   window.__delEv = async (id) => {
-    if (!confirm("Delete this custom event type?")) return;
+    if (!confirm("Remove this event type?")) return;
     const res = await api().deleteEventType(id);
     if (res?.ok) { state.eventTypes = state.eventTypes.filter((x) => x.id !== id); initCategories(); renderAdminBody(); }
   };
