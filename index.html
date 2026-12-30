@@ -26,16 +26,42 @@
       color: var(--ink);
       font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     }
-    .font-editorial {
-      font-family: "Cormorant Garamond", Georgia, serif;
+    .font-editorial { font-family: "Cormorant Garamond", Georgia, serif; }
+    .brass-rule { border-color: rgba(200, 162, 82, 0.35); }
+
+    /* Animated Event Hero Slideshow */
+    .hero-slide {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      transform: scale(1);
+      animation: heroKenBurns 18s infinite ease-in-out;
+      will-change: transform, opacity;
     }
-    .stage-hero {
+    .hero-slide-1 { animation-delay: 0s; }
+    .hero-slide-2 { animation-delay: -6s; }
+    .hero-slide-3 { animation-delay: -12s; }
+
+    @keyframes heroKenBurns {
+      0%   { opacity: 0; transform: scale(1.02); }
+      8%   { opacity: 0.52; transform: scale(1.06); }
+      30%  { opacity: 0.52; transform: scale(1.11); }
+      38%  { opacity: 0; transform: scale(1.13); }
+      100% { opacity: 0; transform: scale(1.13); }
+    }
+
+    .hero-scrim {
+      position: relative;
       background:
-        linear-gradient(115deg, rgba(18, 20, 23, 0.94) 0%, rgba(18, 20, 23, 0.78) 55%, rgba(18, 20, 23, 0.92) 100%),
+        linear-gradient(115deg, rgba(18, 20, 23, 0.92) 0%, rgba(18, 20, 23, 0.72) 55%, rgba(18, 20, 23, 0.9) 100%),
         radial-gradient(circle at 80% 25%, rgba(200, 162, 82, 0.24), transparent 45%);
     }
-    .brass-rule {
-      border-color: rgba(200, 162, 82, 0.35);
+
+    /* Native date picker styling for dark telemetry card */
+    input[type="date"].dark-date {
+      color-scheme: dark;
     }
   </style>
 </head>
@@ -90,9 +116,13 @@
     </div>
   </header>
 
-  <!-- Asymmetric Editorial Hero -->
-  <section id="top" class="stage-hero text-[#F7F4EE] border-b brass-rule">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-end">
+  <!-- Animated Editorial Hero -->
+  <section id="top" class="hero-scrim text-[#F7F4EE] border-b brass-rule overflow-hidden">
+    <div id="hero-slide-1" class="hero-slide hero-slide-1 pointer-events-none" style="background-image:url('https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1600&q=80');"></div>
+    <div id="hero-slide-2" class="hero-slide hero-slide-2 pointer-events-none" style="background-image:url('https://images.unsplash.com/photo-1505236858219-8359eb29e329?auto=format&fit=crop&w=1600&q=80');"></div>
+    <div id="hero-slide-3" class="hero-slide hero-slide-3 pointer-events-none" style="background-image:url('https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1600&q=80');"></div>
+
+    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-end">
       <div class="lg:col-span-7">
         <p class="text-[11px] uppercase tracking-[0.28em] text-[#C8A252] font-semibold mb-4">
           Karachi South • Architectural Staging &amp; Yard Dispatch
@@ -100,7 +130,7 @@
         <h1 class="font-editorial text-5xl sm:text-6xl lg:text-7xl font-bold leading-[0.98] tracking-tight">
           Events staged with <span class="italic text-[#E5C98B]">precision</span>, not guesswork.
         </h1>
-        <p class="mt-5 text-stone-300 text-sm sm:text-base max-w-xl leading-relaxed">
+        <p class="mt-5 text-stone-200 text-sm sm:text-base max-w-xl leading-relaxed">
           Curated production packages with editable guest tiers and bundle savings, backed by real-time yard counts for tables, chairs, desks, and lighting.
         </p>
 
@@ -108,14 +138,14 @@
           <a href="#productions" class="px-6 py-3 rounded-full bg-[#C8A252] text-[#121417] text-xs font-bold uppercase tracking-[0.14em] hover:bg-[#d6b368] transition">
             View Productions
           </a>
-          <a href="#asset-yard" class="px-6 py-3 rounded-full border border-stone-500 text-[#F7F4EE] text-xs font-semibold uppercase tracking-[0.14em] hover:border-[#C8A252] transition">
+          <a href="#asset-yard" class="px-6 py-3 rounded-full border border-stone-400/70 bg-black/30 text-[#F7F4EE] text-xs font-semibold uppercase tracking-[0.14em] hover:border-[#C8A252] transition">
             Inspect Asset Yard
           </a>
         </div>
       </div>
 
-      <!-- Right Director's Telemetry Frame -->
-      <div class="lg:col-span-5 bg-white/[0.04] border brass-rule rounded-2xl p-6 space-y-5">
+      <!-- Director's Telemetry + Date Picker -->
+      <div class="lg:col-span-5 bg-[#121417]/80 backdrop-blur-md border brass-rule rounded-2xl p-6 space-y-5">
         <div class="flex items-center justify-between border-b border-white/10 pb-3">
           <span class="text-[11px] uppercase tracking-[0.2em] text-[#C8A252]">Live Yard Snapshot</span>
           <span id="hero-date-badge" class="text-xs text-stone-300">All Dates</span>
@@ -135,13 +165,22 @@
           </div>
         </div>
 
-        <!-- Date & Zone Availability Check -->
         <div class="pt-2 space-y-2.5">
-          <label class="block text-[11px] uppercase tracking-[0.16em] text-stone-300">Check Date Availability</label>
-          <div class="flex gap-2">
-            <input id="availability-date" type="date" class="flex-1 px-3.5 py-2 rounded-xl bg-[#121417] border border-stone-700 text-xs text-white" />
-            <button type="button" onclick="window.__checkAvailability()" class="px-4 py-2 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-bold">
+          <label for="availability-date" class="block text-[11px] uppercase tracking-[0.16em] text-stone-300">
+            Check Availability (Event Date)
+          </label>
+          <div class="flex flex-wrap sm:flex-nowrap gap-2">
+            <input
+              id="availability-date"
+              type="date"
+              onchange="window.__checkAvailability()"
+              class="dark-date flex-1 px-3.5 py-2.5 rounded-xl bg-[#121417] border border-stone-600 text-xs text-white focus:border-[#C8A252] focus:outline-none"
+            />
+            <button type="button" onclick="window.__checkAvailability()" class="px-4 py-2.5 rounded-xl bg-[#C8A252] text-[#121417] text-xs font-bold hover:bg-[#d6b368]">
               Check
+            </button>
+            <button type="button" onclick="window.__clearAvailability()" class="px-3 py-2.5 rounded-xl border border-stone-600 text-stone-200 text-xs hover:bg-white/10">
+              Reset
             </button>
           </div>
         </div>
@@ -151,8 +190,6 @@
 
   <!-- Main Workspace -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-14 space-y-20">
-
-    <!-- Signature Productions -->
     <section id="productions">
       <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-stone-300">
         <div>
@@ -164,7 +201,6 @@
       <div id="productions-grid" class="mt-7 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
     </section>
 
-    <!-- Asset Yard -->
     <section id="asset-yard">
       <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-stone-300">
         <div>
@@ -176,7 +212,6 @@
       <div id="yard-grid" class="mt-7 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
     </section>
 
-    <!-- Client Testimonials + Brief -->
     <section id="testimonials" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       <div class="lg:col-span-8 bg-white border border-stone-200 rounded-2xl p-7">
         <div class="flex items-center justify-between mb-6">
@@ -211,7 +246,6 @@
       </form>
     </section>
 
-    <!-- Service Zones -->
     <section id="zones" class="bg-white border border-stone-200 rounded-2xl p-7">
       <p class="text-[11px] uppercase tracking-[0.22em] text-[#8C6A23] font-bold">Dispatch Radius</p>
       <h2 class="font-editorial text-3xl font-bold text-[#121417] mt-1">Areas Covered</h2>
@@ -220,7 +254,6 @@
     </section>
   </main>
 
-  <!-- Footer -->
   <footer class="bg-[#121417] text-stone-400 py-8 border-t brass-rule">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
       <div id="footer-brand" class="font-editorial text-xl text-[#F7F4EE]">Halvi Events &amp; Gatherings</div>
@@ -228,7 +261,7 @@
     </div>
   </footer>
 
-  <!-- Run Sheet / Booking Drawer -->
+  <!-- Run Sheet Drawer -->
   <aside id="runsheet-drawer" class="fixed inset-0 z-50 hidden bg-black/60 justify-end">
     <div class="w-full max-w-md bg-[#F7F4EE] h-full flex flex-col shadow-2xl">
       <div class="px-5 py-4 bg-[#121417] text-white flex items-center justify-between">
@@ -243,7 +276,7 @@
     </div>
   </aside>
 
-  <!-- Auth / Client Portal Modal -->
+  <!-- Auth Modal -->
   <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-black/65 items-center justify-center p-4">
     <div class="w-full max-w-md bg-[#F7F4EE] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
       <div class="px-5 py-4 bg-[#121417] text-white flex items-center justify-between">
@@ -254,7 +287,7 @@
     </div>
   </div>
 
-  <!-- Operations Console (Admin & SuperUser) -->
+  <!-- Operations Console -->
   <div id="admin-modal" class="fixed inset-0 z-50 hidden bg-black/75 items-center justify-center p-4">
     <div class="w-full max-w-6xl h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
       <div class="px-5 py-3.5 bg-[#121417] text-white flex items-center justify-between">
@@ -271,7 +304,6 @@
     </div>
   </div>
 
-  <!-- WhatsApp Concierge -->
   <a
     id="whatsapp-fab"
     href="https://wa.me/923000000000"
