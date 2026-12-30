@@ -1,5 +1,5 @@
 /**
- * Halvi Events & Gatherings — Event & Asset OS API Adapter (api.js)
+ * Halvi Events & Gatherings — API Adapter (api.js)
  */
 (function () {
   const cfg = () => window.HALVI_CONFIG || {};
@@ -48,110 +48,77 @@
 
   window.HALVI_API = {
     async getPortal(includeAdmin = false) {
-      if (cfg().provider === "rest") {
-        return restRequest(`/portal?admin=${includeAdmin ? "true" : "false"}`);
-      }
+      if (cfg().provider === "rest") return restRequest(`/portal?admin=${includeAdmin ? "true" : "false"}`);
       return gasGet({ action: "portal", admin: includeAdmin ? "true" : "false" });
     },
-
     async getAvailability(eventDate) {
-      if (cfg().provider === "rest") {
-        return restRequest(`/availability?date=${encodeURIComponent(eventDate || "")}`);
-      }
+      if (cfg().provider === "rest") return restRequest(`/availability?date=${encodeURIComponent(eventDate || "")}`);
       return gasGet({ action: "availability", date: eventDate || "" });
     },
-
-    // Auth
     async login(email, password) {
       if (cfg().provider === "rest") return restRequest("/auth/login", "POST", { email, password });
       return gasPost("login", { email, password });
     },
-
     async register(data) {
       if (cfg().provider === "rest") return restRequest("/auth/register", "POST", data);
       return gasPost("register", data);
     },
-
     async toggleUserActive(id) {
-      if (cfg().provider === "rest") {
-        return restRequest(`/users/${encodeURIComponent(id)}/toggle`, "POST");
-      }
+      if (cfg().provider === "rest") return restRequest(`/users/${encodeURIComponent(id)}/toggle`, "POST");
       return gasPost("toggle_user_active", { id });
     },
-
-    // Packages / Productions
-    async upsertPackage(pkg) {
-      if (cfg().provider === "rest") return restRequest("/packages", "POST", { package: pkg });
-      return gasPost("upsert_package", { package: pkg });
+    async upsertEventType(eventType) {
+      if (cfg().provider === "rest") return restRequest("/event-types", "POST", { eventType });
+      return gasPost("upsert_event_type", { eventType });
     },
-
-    async deletePackage(id) {
-      if (cfg().provider === "rest") {
-        return restRequest(`/packages/${encodeURIComponent(id)}`, "DELETE");
-      }
-      return gasPost("delete_package", { id });
+    async deleteEventType(id) {
+      if (cfg().provider === "rest") return restRequest(`/event-types/${encodeURIComponent(id)}`, "DELETE");
+      return gasPost("delete_event_type", { id });
     },
-
-    // Asset Yard
     async upsertAsset(asset) {
       if (cfg().provider === "rest") return restRequest("/assets", "POST", { asset });
       return gasPost("upsert_asset", { asset });
     },
-
     async adjustAssetStock(assetId, field, delta) {
-      if (cfg().provider === "rest") {
-        return restRequest(`/assets/${encodeURIComponent(assetId)}/adjust`, "POST", { field, delta });
-      }
+      if (cfg().provider === "rest") return restRequest(`/assets/${encodeURIComponent(assetId)}/adjust`, "POST", { field, delta });
       return gasPost("adjust_asset_stock", { assetId, field, delta });
     },
-
     async deleteAsset(assetId) {
-      if (cfg().provider === "rest") {
-        return restRequest(`/assets/${encodeURIComponent(assetId)}`, "DELETE");
-      }
+      if (cfg().provider === "rest") return restRequest(`/assets/${encodeURIComponent(assetId)}`, "DELETE");
       return gasPost("delete_asset", { assetId });
     },
-
-    // Bookings
     async createBooking(booking) {
       if (cfg().provider === "rest") return restRequest("/bookings", "POST", { booking });
       return gasPost("create_booking", { booking });
     },
-
+    async reviewBookingNegotiation(payload) {
+      if (cfg().provider === "rest") return restRequest(`/bookings/${encodeURIComponent(payload.id)}/negotiate`, "POST", payload);
+      return gasPost("review_booking_negotiation", payload);
+    },
     async updateBookingStatus(id, status) {
-      if (cfg().provider === "rest") {
-        return restRequest(`/bookings/${encodeURIComponent(id)}/status`, "PATCH", { status });
-      }
+      if (cfg().provider === "rest") return restRequest(`/bookings/${encodeURIComponent(id)}/status`, "PATCH", { status });
       return gasPost("update_booking_status", { id, status });
     },
-
-    // Reviews, Settings, Drive Media
     async addReview(review) {
       if (cfg().provider === "rest") return restRequest("/reviews", "POST", { review });
       return gasPost("add_review", { review });
     },
-
     async saveSettings(settings) {
       if (cfg().provider === "rest") return restRequest("/settings", "PUT", { settings });
       return gasPost("save_settings", { settings });
     },
-
     async uploadMedia(payload) {
       if (cfg().provider === "rest") return restRequest("/media/upload", "POST", payload);
       return gasPost("upload_media", payload);
     },
-
-    // SuperUser Snapshots
     async backupStore() {
       if (cfg().provider === "rest") return restRequest("/admin/backup");
       return gasPost("backup_store");
     },
-
     async restoreStore(snapshot) {
       if (cfg().provider === "rest") return restRequest("/admin/restore", "POST", { snapshot });
       return gasPost("restore_store", { snapshot });
     },
-
     async resetStore() {
       if (cfg().provider === "rest") return restRequest("/admin/reset", "POST");
       return gasPost("reset_store");
